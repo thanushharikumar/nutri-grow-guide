@@ -1,240 +1,316 @@
-import pandas as pd
-import numpy as np
-import joblib, json
+import argparse
+import hashlib
+import json
 from pathlib import Path
-from sklearn.model_selection import train_test_split
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+
+import joblib
+import pandas as pd
 from sklearn.compose import ColumnTransformer
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
-from sklearn.metrics import classification_report, mean_absolute_error, r2_score
-from sklearn.tree import _tree
+from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import (
+    ExtraTreesClassifier,
+    HistGradientBoostingClassifier,
+    RandomForestClassifier,
+)
+from sklearn.impute import SimpleImputer
+from sklearn.metrics import (
+    accuracy_score,
+    balanced_accuracy_score,
+    classification_report,
+    confusion_matrix,
+    f1_score,
+)
+from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder
 
-# Config
-DATA = "fertilizer_recommendation_datasettt.csv"
-OUT_DIR = "models"
-TEST_SIZE = 0.2
+
+ROOT = Path(__file__).resolve().parent
+DEFAULT_DATA = ROOT / "data_core.csv"
+DEFAULT_OUTPUT = ROOT / "models"
+TARGET = "Fertilizer Name"
+NUMERIC_FEATURES = [
+    "Temparature",
+    "Humidity",
+    "Moisture",
+    "Nitrogen",
+    "Potassium",
+    "Phosphorous",
+]
+CATEGORICAL_FEATURES = ["Soil Type", "Crop Type"]
 RANDOM_STATE = 42
+TEST_SIZE = 0.2
+CV_FOLDS = 5
 
-OUT = Path(OUT_DIR); OUT.mkdir(parents=True, exist_ok=True)
 
-# ----------------- Load -----------------
-df = pd.read_csv(DATA)
-print("Loaded dataset:", df.shape)
+def build_pipeline(model):
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ("numeric", SimpleImputer(strategy="median"), NUMERIC_FEATURES),
+            (
+                "categorical",
+                Pipeline(
+                    steps=[
+                        ("imputer", SimpleImputer(strategy="most_frequent")),
+                        ("encoder", OneHotEncoder(handle_unknown="ignore")),
+                    ]
+                ),
+                CATEGORICAL_FEATURES,
+            ),
+        ],
+        remainder="drop",
+    )
+    return Pipeline(
+        steps=[
+            ("preprocessor", preprocessor),
+            ("classifier", model),
+        ]
+    )
 
-# flexible column lookup
-cols = {c.lower(): c for c in df.columns}
-def getcol(choices):
-    for x in choices:
-        if x.lower() in cols:
-            return cols[x.lower()]
-    return None
 
-n_col = getcol(["N_ppm","n","nitrogen"])
-p_col = getcol(["P_ppm","p","phosphorus"])
-k_col = getcol(["K_ppm","k","potassium"])
-ph_col= getcol(["pH","ph"])
-crop_col = getcol(["Crop_Type","crop_type","crop"])
-soil_col = getcol(["Soil_Type","soil_type","texture"])
-y_class_col = getcol(["Fertilizer_Label","fertilizer_label","fertilizer"])
-yN = getcol(["Recommended_N_kg_per_ha","recommended_n"])
-yP = getcol(["Recommended_P2O5_kg_per_ha","recommended_p2o5"])
-yK = getcol(["Recommended_K2O_kg_per_ha","recommended_k"])
-
-print("Using cols:", n_col, p_col, k_col, ph_col, crop_col, soil_col)
-print("Targets:", y_class_col, yN, yP, yK)
-
-# ----------------- Build X -----------------
-num_cols = [c for c in [n_col,p_col,k_col,ph_col] if c]
-cat_cols = [c for c in [crop_col,soil_col] if c]
-
-if len(num_cols) == 0:
-    raise SystemExit("No numeric feature columns found (N/P/K/pH) - check CSV headers.")
-
-X = pd.DataFrame()
-for c in num_cols:
-    X[c] = pd.to_numeric(df[c], errors="coerce")
-    med = X[c].median()
-    X[c] = X[c].fillna(med)
-
-for c in cat_cols:
-    X[c] = df[c].astype(str).fillna("unknown").str.strip().str.lower()
-
-print("Feature frame shape:", X.shape)
-
-# ----------------- Preprocessor -----------------
-ohe = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
-preprocessor = ColumnTransformer([
-    ("num", StandardScaler(), num_cols),
-    ("cat", ohe, cat_cols)
-], remainder="drop")
-
-preprocessor.fit(X)
-joblib.dump(preprocessor, OUT / "preprocessor.joblib")
-
-try:
-    cat_names = list(preprocessor.named_transformers_['cat'].get_feature_names_out(cat_cols))
-except Exception:
-    cat_names = list(preprocessor.named_transformers_['cat'].get_feature_names(cat_cols))
-feature_names = list(num_cols) + cat_names
-
-# Export preprocessing stats
-scaler = preprocessor.named_transformers_['num']
-preprocessing_stats = {
-    "numeric_features": num_cols,
-    "categorical_features": cat_cols,
-    "means": scaler.mean_.tolist(),
-    "scales": scaler.scale_.tolist(),
-    "feature_names": feature_names
-}
-
-# Get categorical mappings
-cat_mapping = {}
-for i, cat_col in enumerate(cat_cols):
-    categories = ohe.categories_[i].tolist()
-    cat_mapping[cat_col] = categories
-
-preprocessing_stats["categorical_mappings"] = cat_mapping
-
-with open(OUT / "preprocessing_stats.json", "w") as f:
-    json.dump(preprocessing_stats, f, indent=2)
-
-print("Saved preprocessing stats")
-
-# ----------------- Helper: Export Tree Rules -----------------
-def tree_to_rules(tree, feature_names, max_depth=5):
-    """Extract simplified rules from a decision tree"""
-    tree_ = tree.tree_
-    feature_name = [feature_names[i] if i != _tree.TREE_UNDEFINED else "undefined" 
-                    for i in tree_.feature]
-    
-    rules = []
-    
-    def recurse(node, depth, conditions):
-        if depth > max_depth or tree_.feature[node] == _tree.TREE_UNDEFINED:
-            # Leaf node
-            value = tree_.value[node]
-            if value.shape[1] == 1:  # Regression
-                prediction = float(value[0, 0])
-            else:  # Classification
-                prediction = int(np.argmax(value[0]))
-            
-            rules.append({
-                "conditions": conditions.copy(),
-                "prediction": prediction,
-                "samples": int(tree_.n_node_samples[node])
-            })
-            return
-        
-        feature = feature_name[node]
-        threshold = float(tree_.threshold[node])
-        
-        # Left branch (<=)
-        left_conditions = conditions + [{"feature": feature, "op": "<=", "value": threshold}]
-        recurse(tree_.children_left[node], depth + 1, left_conditions)
-        
-        # Right branch (>)
-        right_conditions = conditions + [{"feature": feature, "op": ">", "value": threshold}]
-        recurse(tree_.children_right[node], depth + 1, right_conditions)
-    
-    recurse(0, 0, [])
-    return rules
-
-# ----------------- Classifier -----------------
-if y_class_col:
-    y_class = df[y_class_col].astype(str).str.strip().str.lower()
-    mask = ~y_class.isna()
-    print("Classifier rows:", mask.sum())
-    
-    if mask.sum() >= 30:
-        Xc = X[mask]; yc = y_class[mask]
-        Xc_tr, Xc_te, yc_tr, yc_te = train_test_split(Xc, yc, test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=yc)
-        Xc_tr_t = preprocessor.transform(Xc_tr)
-        Xc_te_t = preprocessor.transform(Xc_te)
-        
-        clf = RandomForestClassifier(n_estimators=50, max_depth=8, random_state=RANDOM_STATE, n_jobs=-1)
-        clf.fit(Xc_tr_t, yc_tr)
-        preds = clf.predict(Xc_te_t)
-        print("Classifier report:\n", classification_report(yc_te, preds, zero_division=0))
-        
-        joblib.dump(clf, OUT / "classifier.joblib")
-        
-        # Export classifier rules (aggregate from multiple trees)
-        classes = list(clf.classes_)
-        feature_importance = dict(zip(feature_names, clf.feature_importances_.tolist()))
-        
-        # Export top 3 trees
-        classifier_export = {
-            "classes": classes,
-            "feature_importance": feature_importance,
-            "trees": []
-        }
-        
-        for i in range(min(3, len(clf.estimators_))):
-            tree_rules = tree_to_rules(clf.estimators_[i], feature_names, max_depth=5)
-            classifier_export["trees"].append(tree_rules)
-        
-        with open(OUT / "classifier_rules.json", "w") as f:
-            json.dump(classifier_export, f, indent=2)
-        
-        print(f"Exported classifier with {len(classes)} classes")
-
-# ----------------- Regression trainer -----------------
-def train_rf_reg(target_col, shortname):
-    if not target_col:
-        print("No target for", shortname); return
-    
-    y = pd.to_numeric(df[target_col], errors="coerce")
-    mask = ~y.isna()
-    print(f"Regressor {shortname} rows:", mask.sum())
-    
-    if mask.sum() < 30:
-        print(f"Not enough rows for {shortname} - skipping")
-        return
-    
-    Xr = X[mask]; yr = y[mask]
-    Xr_tr, Xr_te, yr_tr, yr_te = train_test_split(Xr, yr, test_size=TEST_SIZE, random_state=RANDOM_STATE)
-    Xr_tr_t = preprocessor.transform(Xr_tr)
-    Xr_te_t = preprocessor.transform(Xr_te)
-    
-    reg = RandomForestRegressor(n_estimators=50, max_depth=8, random_state=RANDOM_STATE, n_jobs=-1)
-    reg.fit(Xr_tr_t, yr_tr)
-    
-    preds = reg.predict(Xr_te_t)
-    mae = mean_absolute_error(yr_te, preds)
-    r2 = r2_score(yr_te, preds)
-    print(f"{shortname} MAE: {mae:.2f}, R2: {r2:.3f}")
-    
-    joblib.dump(reg, OUT / f"rf_reg_{shortname}.joblib")
-    
-    # Export regressor rules
-    feature_importance = dict(zip(feature_names, reg.feature_importances_.tolist()))
-    
-    regressor_export = {
-        "target": shortname,
-        "mae": float(mae),
-        "r2": float(r2),
-        "feature_importance": feature_importance,
-        "trees": []
+def candidate_models():
+    return {
+        "random_forest_50_depth_8": RandomForestClassifier(
+            n_estimators=50,
+            max_depth=8,
+            random_state=RANDOM_STATE,
+            n_jobs=-1,
+        ),
+        "random_forest_300_leaf_2": RandomForestClassifier(
+            n_estimators=300,
+            min_samples_leaf=2,
+            random_state=RANDOM_STATE,
+            n_jobs=-1,
+        ),
+        "extra_trees_300_leaf_2": ExtraTreesClassifier(
+            n_estimators=300,
+            min_samples_leaf=2,
+            random_state=RANDOM_STATE,
+            n_jobs=-1,
+        ),
+        "hist_gradient_boosting": HistGradientBoostingClassifier(
+            max_iter=150,
+            max_leaf_nodes=31,
+            l2_regularization=1.0,
+            random_state=RANDOM_STATE,
+        ),
     }
-    
-    # Export top 3 trees
-    for i in range(min(3, len(reg.estimators_))):
-        tree_rules = tree_to_rules(reg.estimators_[i], feature_names, max_depth=5)
-        regressor_export["trees"].append(tree_rules)
-    
-    with open(OUT / f"regressor_{shortname}_rules.json", "w") as f:
-        json.dump(regressor_export, f, indent=2)
-    
-    print(f"Exported {shortname} regressor rules")
 
-train_rf_reg(yN, "N")
-train_rf_reg(yP, "P2O5")
-train_rf_reg(yK, "K2O")
 
-print("\n✓ All done. Models and JSON rules saved to", OUT.resolve())
-print("\nGenerated files:")
-print("  - preprocessing_stats.json")
-print("  - classifier_rules.json")
-print("  - regressor_N_rules.json")
-print("  - regressor_P2O5_rules.json")
-print("  - regressor_K2O_rules.json")
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def evaluate(y_true, predictions):
+    return {
+        "accuracy": float(accuracy_score(y_true, predictions)),
+        "balanced_accuracy": float(balanced_accuracy_score(y_true, predictions)),
+        "macro_f1": float(f1_score(y_true, predictions, average="macro")),
+        "weighted_f1": float(f1_score(y_true, predictions, average="weighted")),
+    }
+
+
+def run(data_path, output_dir):
+    df = pd.read_csv(data_path)
+    df.columns = df.columns.str.strip()
+    required_columns = NUMERIC_FEATURES + CATEGORICAL_FEATURES + [TARGET]
+    missing_columns = sorted(set(required_columns) - set(df.columns))
+    if missing_columns:
+        raise ValueError(f"Dataset is missing required columns: {missing_columns}")
+
+    df = df[required_columns].copy()
+    for column in NUMERIC_FEATURES:
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+    for column in CATEGORICAL_FEATURES + [TARGET]:
+        df[column] = df[column].astype("string").str.strip().replace("", pd.NA)
+
+    original_rows = len(df)
+    invalid_targets = int(df[TARGET].isna().sum())
+    df = df.dropna(subset=[TARGET])
+    exact_duplicate_rows = int(df.duplicated().sum())
+    df = df.drop_duplicates().reset_index(drop=True)
+
+    if df[TARGET].nunique() < 2:
+        raise ValueError("At least two fertilizer classes are required for training.")
+
+    X = df[NUMERIC_FEATURES + CATEGORICAL_FEATURES]
+    y = df[TARGET].astype(str)
+    class_counts = y.value_counts().sort_index()
+    if int(class_counts.min()) < CV_FOLDS:
+        raise ValueError(
+            f"Each fertilizer class needs at least {CV_FOLDS} rows for "
+            f"{CV_FOLDS}-fold stratified cross-validation."
+        )
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X,
+        y,
+        test_size=TEST_SIZE,
+        random_state=RANDOM_STATE,
+        stratify=y,
+    )
+    cv = StratifiedKFold(
+        n_splits=CV_FOLDS,
+        shuffle=True,
+        random_state=RANDOM_STATE,
+    )
+    scoring = {
+        "accuracy": "accuracy",
+        "balanced_accuracy": "balanced_accuracy",
+        "macro_f1": "f1_macro",
+    }
+
+    cv_results = {}
+    for name, model in candidate_models().items():
+        scores = cross_validate(
+            build_pipeline(model),
+            X_train,
+            y_train,
+            cv=cv,
+            scoring=scoring,
+            n_jobs=1,
+            error_score="raise",
+        )
+        cv_results[name] = {
+            metric: {
+                "fold_scores": [float(value) for value in scores[f"test_{metric}"]],
+                "mean": float(scores[f"test_{metric}"].mean()),
+                "std": float(scores[f"test_{metric}"].std(ddof=1)),
+            }
+            for metric in scoring
+        }
+
+    selected_name = max(
+        cv_results,
+        key=lambda name: (
+            cv_results[name]["accuracy"]["mean"],
+            cv_results[name]["macro_f1"]["mean"],
+        ),
+    )
+    selected_model = candidate_models()[selected_name]
+    fitted_pipeline = build_pipeline(selected_model)
+    fitted_pipeline.fit(X_train, y_train)
+    test_predictions = fitted_pipeline.predict(X_test)
+
+    baseline = build_pipeline(DummyClassifier(strategy="most_frequent"))
+    baseline.fit(X_train, y_train)
+    baseline_predictions = baseline.predict(X_test)
+    baseline_metrics = evaluate(y_test, baseline_predictions)
+    holdout_metrics = evaluate(y_test, test_predictions)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    final_pipeline = build_pipeline(candidate_models()[selected_name])
+    final_pipeline.fit(X, y)
+    model_path = output_dir / "fertilizer_classifier.joblib"
+    joblib.dump(final_pipeline, model_path, compress=3)
+
+    transformed_names = final_pipeline.named_steps[
+        "preprocessor"
+    ].get_feature_names_out()
+    importances = final_pipeline.named_steps[
+        "classifier"
+    ].feature_importances_
+    top_features = sorted(
+        [
+            {"feature": str(name), "importance": float(importance)}
+            for name, importance in zip(transformed_names, importances)
+        ],
+        key=lambda item: item["importance"],
+        reverse=True,
+    )[:10]
+
+    report = {
+        "dataset": {
+            "file": data_path.name,
+            "sha256": sha256_file(data_path),
+            "rows_in_file": original_rows,
+            "rows_used": len(df),
+            "invalid_target_rows_removed": invalid_targets,
+            "exact_duplicate_rows_removed": exact_duplicate_rows,
+            "missing_values_by_column": {
+                column: int(count)
+                for column, count in df.isna().sum().items()
+            },
+            "class_counts": {
+                str(label): int(count) for label, count in class_counts.items()
+            },
+        },
+        "task": "7-class fertilizer-name classification",
+        "features": {
+            "numeric": NUMERIC_FEATURES,
+            "categorical": CATEGORICAL_FEATURES,
+            "raw_feature_count": len(NUMERIC_FEATURES) + len(CATEGORICAL_FEATURES),
+            "target": TARGET,
+        },
+        "evaluation": {
+            "split": {
+                "train_rows": len(X_train),
+                "test_rows": len(X_test),
+                "test_fraction": TEST_SIZE,
+                "random_state": RANDOM_STATE,
+                "stratified": True,
+            },
+            "model_selection": {
+                "method": f"{CV_FOLDS}-fold stratified CV on training split only",
+                "selection_metric": "accuracy",
+                "candidates": cv_results,
+                "selected_model": selected_name,
+            },
+            "holdout": {
+                "rows": len(X_test),
+                "baseline_most_frequent_class": baseline_metrics,
+                "selected_model": holdout_metrics,
+                "classification_report": classification_report(
+                    y_test,
+                    test_predictions,
+                    output_dict=True,
+                    zero_division=0,
+                ),
+                "confusion_matrix": confusion_matrix(
+                    y_test,
+                    test_predictions,
+                    labels=sorted(class_counts.index),
+                ).tolist(),
+                "class_label_order": sorted(class_counts.index),
+            },
+        },
+        "top_transformed_feature_importances": top_features,
+        "saved_model": model_path.name,
+        "warning": (
+            "The selected model did not beat the majority-class holdout accuracy "
+            "baseline; do not use it as agronomic advice."
+            if holdout_metrics["accuracy"] <= baseline_metrics["accuracy"]
+            else "The model predicts labels, not fertilizer quantities, and the "
+            "dataset provenance and measurement units are unverified. Validate "
+            "before any agronomic use."
+        ),
+    }
+    report_path = output_dir / "evaluation_report.json"
+    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    print(f"Dataset: {data_path}")
+    print(f"Rows used: {len(df)}; features: {len(NUMERIC_FEATURES) + len(CATEGORICAL_FEATURES)}")
+    print(f"Train/test rows: {len(X_train)}/{len(X_test)}")
+    print(f"Selected model: {selected_name}")
+    print("Holdout baseline:", json.dumps(report["evaluation"]["holdout"]["baseline_most_frequent_class"]))
+    print("Holdout model:", json.dumps(report["evaluation"]["holdout"]["selected_model"]))
+    print(f"Saved model: {model_path}")
+    print(f"Saved evaluation: {report_path}")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Train and evaluate a fertilizer-name classifier."
+    )
+    parser.add_argument("--data", type=Path, default=DEFAULT_DATA)
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
+    args = parser.parse_args()
+    run(args.data.resolve(), args.output_dir.resolve())
+
+
+if __name__ == "__main__":
+    main()

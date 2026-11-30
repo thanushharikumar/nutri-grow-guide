@@ -1,121 +1,66 @@
-# ML Model Deployment Guide
+# Fertilizer Classifier Training
 
-## Step 1: Train Models Locally
+## Dataset currently in this repository
 
-1. Install required Python packages:
+`data_core.csv` contains 8,000 rows, 8 input columns, and a `Fertilizer Name`
+label with 7 classes. It is a classification dataset; it does not contain
+recommended Urea/DAP/MOP quantities. Its row contents do not verify its source,
+measurement units, or whether the records are field observations.
+
+The dataset currently has no missing values or exact duplicate rows. Training
+still validates required columns and reports data checks in the evaluation
+artifact.
+
+## Train and evaluate
+
+From the project root:
+
 ```bash
-pip install pandas numpy scikit-learn joblib
-```
-
-2. Prepare your dataset file: `fertilizer_recommendation_datasettt.csv`
-
-3. Run the training script:
-```bash
+python -m pip install -r requirements-ml.txt
 python train_models_with_export.py
 ```
 
-This will create a `models/` directory containing:
-- `preprocessing_stats.json` - Feature normalization parameters
-- `regressor_N_rules.json` - Nitrogen prediction rules
-- `regressor_P2O5_rules.json` - Phosphorus prediction rules
-- `regressor_K2O_rules.json` - Potassium prediction rules
-- `*.joblib` files (backup, not used in edge function)
+The script uses a stratified 80/20 holdout split, compares four classifiers
+using 5-fold stratified cross-validation on the training partition only, and
+evaluates the selected model once on the held-out test partition. It reports
+accuracy, balanced accuracy, macro-F1, weighted-F1, per-class scores, and a
+most-frequent-class baseline.
 
-## Step 2: Export JSON Rules to Edge Function
+## Verified run on `data_core.csv`
 
-1. Open `supabase/functions/getFertilizerRecommendation/index.ts`
+- Rows used: 8,000; raw input features: 8; fertilizer labels: 7.
+- Data check: no missing values, invalid target rows, or exact duplicate rows.
+- Selected by training-partition cross-validation: ExtraTrees, 300 estimators,
+  `min_samples_leaf=2`; 5-fold CV accuracy was 14.73%.
+- Stratified holdout: 6,400 train rows and 1,600 test rows. Test accuracy was
+  14.56%, balanced accuracy 14.53%, and macro-F1 14.50%.
+- Majority-class baseline test accuracy was 14.88%. The selected model did not
+  beat this accuracy baseline.
 
-2. Locate the `ML_RULES` constant (around line 21)
+These results do **not** support using this model for live fertilizer advice.
+The file's provenance and measurement units are not documented in this
+workspace, and its label task differs from the app's N/P/K quantity
+recommendation flow. MAE/R² do not apply to these fertilizer-name labels.
 
-3. Update the preprocessing stats:
-```typescript
-preprocessing: {
-  numeric_features: [...], // Copy from preprocessing_stats.json
-  means: [...],
-  scales: [...],
-  categorical_mappings: {...}
-}
-```
+Generated files are written to `models/`:
 
-4. Copy tree rules for each nutrient:
-   - Copy `regressor_N_rules.json` content to `n_regressor`
-   - Copy `regressor_P2O5_rules.json` content to `p_regressor`
-   - Copy `regressor_K2O_rules.json` content to `k_regressor`
+- `fertilizer_classifier.joblib` — final pipeline refit on all rows, for offline
+  experimentation
+- `evaluation_report.json` — dataset hash, row/feature counts, CV results,
+  holdout metrics, class report, confusion matrix, and feature importances
 
-Example:
-```typescript
-const ML_RULES = {
-  preprocessing: {
-    numeric_features: ["nitrogen", "phosphorus", "potassium", "ph"],
-    means: [52.3, 28.7, 32.1, 6.8],
-    scales: [18.5, 12.3, 14.2, 0.9]
-  },
-  n_regressor: {
-    "target": "N",
-    "mae": 12.5,
-    "r2": 0.85,
-    "trees": [
-      [...rules from regressor_N_rules.json...]
-    ]
-  },
-  // ... same for p_regressor and k_regressor
-};
-```
+You can select different paths with `--data` and `--output-dir`.
 
-## Step 3: Test the Integration
+## Important limitations
 
-The edge function will:
-1. ✅ Use ML predictions when rules are loaded
-2. ✅ Fall back to crop-based requirements if ML rules are null
-3. ✅ Log ML usage in the database
-
-Test by calling the recommendation API and checking:
-- Response includes `ml_predictions` field
-- `model_used: true` when ML rules are active
-- Predictions are reasonable (50-200 kg/ha for most crops)
-
-## Step 4: Monitor Performance
-
-Check edge function logs for:
-```
-ML predictions: { mlN: 120, mlP: 65, mlK: 45 }
-```
-
-Query recommendation_logs table to compare ML vs rule-based accuracy:
-```sql
-SELECT 
-  crop,
-  output->'ml_used' as ml_used,
-  output->'ml_predictions' as ml_predictions,
-  output->'fertilizer' as recommendations
-FROM recommendation_logs
-ORDER BY ts DESC
-LIMIT 100;
-```
-
-## Step 5: Iterate and Improve
-
-To update models:
-1. Collect more data from recommendation_logs
-2. Retrain models with updated dataset
-3. Re-export JSON rules
-4. Update edge function
-5. Deploy (automatic in your hosting pipeline)
-
-## Architecture Notes
-
-**Why JSON rules instead of ONNX/TensorFlow.js?**
-- ✅ Lightweight (< 100KB vs several MB)
-- ✅ Fast inference (< 5ms)
-- ✅ Human-readable and debuggable
-- ✅ No external dependencies
-- ✅ Works natively in Deno edge functions
-
-**Limitations:**
-- Only supports tree-based models (RandomForest, XGBoost, etc.)
-- Limited to ~5-8 depth trees for reasonable JSON size
-- No support for neural networks (use ONNX if needed)
-
-**Trade-offs:**
-- Slightly less accurate than full ensemble (3 trees vs 50-200)
-- Good enough for most agricultural recommendations (MAE typically < 15 kg/ha)
+- `data_core.csv` is not the AgriNet Bareilly dataset. Its target is a fertilizer
+  product label, so regression MAE/R² for fertilizer quantities do not apply.
+- The project recommendation page currently expects soil pH/organic carbon and
+  produces nutrient quantities; this classifier expects temperature, humidity,
+  moisture, soil type, crop type, and N/P/K and predicts a label. It is not wired
+  into that recommendation flow.
+- Do not deploy or present this classifier as reliable if its holdout metrics
+  fail to beat the baseline. A larger row count alone does not establish data
+  quality or predictive value.
+- The saved model is Python/joblib for local experimentation; it is not an
+  Edge Function model export.

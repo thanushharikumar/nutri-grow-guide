@@ -1,0 +1,393 @@
+{
+  "dataset": {
+    "file": "data_core.csv",
+    "sha256": "83282a4802a9ef212fa16259a1398262362e66813c6216b00572b0d326a6ed86",
+    "rows_in_file": 8000,
+    "rows_used": 8000,
+    "invalid_target_rows_removed": 0,
+    "exact_duplicate_rows_removed": 0,
+    "missing_values_by_column": {
+      "Temparature": 0,
+      "Humidity": 0,
+      "Moisture": 0,
+      "Nitrogen": 0,
+      "Potassium": 0,
+      "Phosphorous": 0,
+      "Soil Type": 0,
+      "Crop Type": 0,
+      "Fertilizer Name": 0
+    },
+    "class_counts": {
+      "10-26-26": 1128,
+      "14-35-14": 1188,
+      "17-17-17": 1124,
+      "20-20": 1103,
+      "28-28": 1120,
+      "DAP": 1167,
+      "Urea": 1170
+    }
+  },
+  "task": "7-class fertilizer-name classification",
+  "features": {
+    "numeric": [
+      "Temparature",
+      "Humidity",
+      "Moisture",
+      "Nitrogen",
+      "Potassium",
+      "Phosphorous"
+    ],
+    "categorical": [
+      "Soil Type",
+      "Crop Type"
+    ],
+    "raw_feature_count": 8,
+    "target": "Fertilizer Name"
+  },
+  "evaluation": {
+    "split": {
+      "train_rows": 6400,
+      "test_rows": 1600,
+      "test_fraction": 0.2,
+      "random_state": 42,
+      "stratified": true
+    },
+    "model_selection": {
+      "method": "5-fold stratified CV on training split only",
+      "selection_metric": "accuracy",
+      "candidates": {
+        "random_forest_50_depth_8": {
+          "accuracy": {
+            "fold_scores": [
+              0.12734375,
+              0.14375,
+              0.1671875,
+              0.13671875,
+              0.1265625
+            ],
+            "mean": 0.1403125,
+            "std": 0.016615113954431666
+          },
+          "balanced_accuracy": {
+            "fold_scores": [
+              0.12655339453087233,
+              0.14293847936485152,
+              0.16632566345787753,
+              0.13593877742484553,
+              0.12594302952504965
+            ],
+            "mean": 0.1395398688606993,
+            "std": 0.016549318418965626
+          },
+          "macro_f1": {
+            "fold_scores": [
+              0.12502207695946038,
+              0.14116090148834567,
+              0.1653646383201194,
+              0.13403421325185125,
+              0.12512576775076767
+            ],
+            "mean": 0.13814151955410886,
+            "std": 0.01664793077738291
+          }
+        },
+        "random_forest_300_leaf_2": {
+          "accuracy": {
+            "fold_scores": [
+              0.1390625,
+              0.140625,
+              0.16484375,
+              0.1453125,
+              0.14140625
+            ],
+            "mean": 0.14625,
+            "std": 0.010646233378817602
+          },
+          "balanced_accuracy": {
+            "fold_scores": [
+              0.13888074650879118,
+              0.13993260710330904,
+              0.1644403014746996,
+              0.14492000947109304,
+              0.14098207920222622
+            ],
+            "mean": 0.1458311487520238,
+            "std": 0.010650646697128969
+          },
+          "macro_f1": {
+            "fold_scores": [
+              0.13870610736598968,
+              0.13918705780890764,
+              0.16427428024170235,
+              0.14401501265276534,
+              0.14076762581303776
+            ],
+            "mean": 0.14539001677648056,
+            "std": 0.010758994912910125
+          }
+        },
+        "extra_trees_300_leaf_2": {
+          "accuracy": {
+            "fold_scores": [
+              0.13984375,
+              0.1328125,
+              0.1703125,
+              0.15390625,
+              0.13984375
+            ],
+            "mean": 0.14734375000000002,
+            "std": 0.01495231678850305
+          },
+          "balanced_accuracy": {
+            "fold_scores": [
+              0.1395884907805817,
+              0.1319009104369577,
+              0.1696510238345333,
+              0.15340652209847258,
+              0.13922468236872862
+            ],
+            "mean": 0.1467543259038548,
+            "std": 0.0149764746031291
+          },
+          "macro_f1": {
+            "fold_scores": [
+              0.13938439011745746,
+              0.13069439635991123,
+              0.1700597298241504,
+              0.1528097920580706,
+              0.13888158599407555
+            ],
+            "mean": 0.14636597887073305,
+            "std": 0.01543756602642879
+          }
+        },
+        "hist_gradient_boosting": {
+          "accuracy": {
+            "fold_scores": [
+              0.1421875,
+              0.14296875,
+              0.15078125,
+              0.14296875,
+              0.14296875
+            ],
+            "mean": 0.14437499999999998,
+            "std": 0.0035971451353816702
+          },
+          "balanced_accuracy": {
+            "fold_scores": [
+              0.1421603784081162,
+              0.14293552398949524,
+              0.150794844213002,
+              0.14299792484777002,
+              0.14282400032506673
+            ],
+            "mean": 0.14434253435669003,
+            "std": 0.0036224199637751274
+          },
+          "macro_f1": {
+            "fold_scores": [
+              0.14183864526151171,
+              0.14264455881229923,
+              0.15058179328908894,
+              0.14340348573280334,
+              0.14260960871251763
+            ],
+            "mean": 0.14421561836164415,
+            "std": 0.0036015704502717666
+          }
+        }
+      },
+      "selected_model": "extra_trees_300_leaf_2"
+    },
+    "holdout": {
+      "rows": 1600,
+      "baseline_most_frequent_class": {
+        "accuracy": 0.14875,
+        "balanced_accuracy": 0.14285714285714285,
+        "macro_f1": 0.036996735582154515,
+        "weighted_f1": 0.03852285092491839
+      },
+      "selected_model": {
+        "accuracy": 0.145625,
+        "balanced_accuracy": 0.14530674249337708,
+        "macro_f1": 0.1449724979159223,
+        "weighted_f1": 0.14514044295965195
+      },
+      "classification_report": {
+        "10-26-26": {
+          "precision": 0.15458937198067632,
+          "recall": 0.1415929203539823,
+          "f1-score": 0.14780600461893764,
+          "support": 226.0
+        },
+        "14-35-14": {
+          "precision": 0.1634980988593156,
+          "recall": 0.18067226890756302,
+          "f1-score": 0.17165668662674652,
+          "support": 238.0
+        },
+        "17-17-17": {
+          "precision": 0.10606060606060606,
+          "recall": 0.09333333333333334,
+          "f1-score": 0.09929078014184398,
+          "support": 225.0
+        },
+        "20-20": {
+          "precision": 0.13861386138613863,
+          "recall": 0.12727272727272726,
+          "f1-score": 0.13270142180094788,
+          "support": 220.0
+        },
+        "28-28": {
+          "precision": 0.18636363636363637,
+          "recall": 0.18303571428571427,
+          "f1-score": 0.18468468468468469,
+          "support": 224.0
+        },
+        "DAP": {
+          "precision": 0.14227642276422764,
+          "recall": 0.15021459227467812,
+          "f1-score": 0.14613778705636743,
+          "support": 233.0
+        },
+        "Urea": {
+          "precision": 0.125,
+          "recall": 0.14102564102564102,
+          "f1-score": 0.13253012048192772,
+          "support": 234.0
+        },
+        "accuracy": 0.145625,
+        "macro avg": {
+          "precision": 0.14520028534494295,
+          "recall": 0.14530674249337708,
+          "f1-score": 0.1449724979159223,
+          "support": 1600.0
+        },
+        "weighted avg": {
+          "precision": 0.14522143282141026,
+          "recall": 0.145625,
+          "f1-score": 0.14514044295965195,
+          "support": 1600.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          32,
+          42,
+          23,
+          33,
+          25,
+          42,
+          29
+        ],
+        [
+          37,
+          43,
+          20,
+          25,
+          32,
+          45,
+          36
+        ],
+        [
+          30,
+          36,
+          21,
+          37,
+          26,
+          32,
+          43
+        ],
+        [
+          26,
+          24,
+          29,
+          28,
+          40,
+          36,
+          37
+        ],
+        [
+          30,
+          36,
+          26,
+          24,
+          41,
+          26,
+          41
+        ],
+        [
+          19,
+          38,
+          43,
+          27,
+          26,
+          35,
+          45
+        ],
+        [
+          33,
+          44,
+          36,
+          28,
+          30,
+          30,
+          33
+        ]
+      ],
+      "class_label_order": [
+        "10-26-26",
+        "14-35-14",
+        "17-17-17",
+        "20-20",
+        "28-28",
+        "DAP",
+        "Urea"
+      ]
+    }
+  },
+  "top_transformed_feature_importances": [
+    {
+      "feature": "numeric__Phosphorous",
+      "importance": 0.13159116839151502
+    },
+    {
+      "feature": "numeric__Moisture",
+      "importance": 0.1303652768332782
+    },
+    {
+      "feature": "numeric__Temparature",
+      "importance": 0.1299311218667596
+    },
+    {
+      "feature": "numeric__Nitrogen",
+      "importance": 0.1291462808764877
+    },
+    {
+      "feature": "numeric__Humidity",
+      "importance": 0.1278631251099423
+    },
+    {
+      "feature": "numeric__Potassium",
+      "importance": 0.11362176192685645
+    },
+    {
+      "feature": "categorical__Soil Type_Loamy",
+      "importance": 0.018250861034600597
+    },
+    {
+      "feature": "categorical__Soil Type_Sandy",
+      "importance": 0.018029905379525278
+    },
+    {
+      "feature": "categorical__Crop Type_Maize",
+      "importance": 0.017365908153980366
+    },
+    {
+      "feature": "categorical__Crop Type_Pulses",
+      "importance": 0.01729593674820774
+    }
+  ],
+  "saved_model": "fertilizer_classifier.joblib",
+  "warning": "The selected model did not beat the majority-class holdout accuracy baseline; do not use it as agronomic advice."
+}
