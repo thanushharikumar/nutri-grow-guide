@@ -153,6 +153,25 @@ def run(data_path, output_dir):
         random_state=RANDOM_STATE,
         stratify=y,
     )
+    grouped_features = df.groupby(
+        NUMERIC_FEATURES + CATEGORICAL_FEATURES,
+        dropna=False,
+        sort=False,
+    )[TARGET].agg(["size", "nunique"])
+    duplicate_feature_groups = grouped_features[grouped_features["size"] > 1]
+    train_feature_keys = set(
+        map(
+            tuple,
+            X_train.astype("string").fillna("<NA>").to_numpy(),
+        )
+    )
+    test_feature_keys = list(
+        map(
+            tuple,
+            X_test.astype("string").fillna("<NA>").to_numpy(),
+        )
+    )
+    overlapping_test_rows = sum(key in train_feature_keys for key in test_feature_keys)
     cv = StratifiedKFold(
         n_splits=CV_FOLDS,
         shuffle=True,
@@ -234,6 +253,19 @@ def run(data_path, output_dir):
             "missing_values_by_column": {
                 column: int(count)
                 for column, count in df.isna().sum().items()
+            },
+            "leakage_checks": {
+                "target_excluded_from_features": TARGET not in X.columns,
+                "preprocessing_inside_cv_pipeline": True,
+                "holdout_used_for_model_selection": False,
+                "duplicate_feature_groups": int(len(duplicate_feature_groups)),
+                "duplicate_feature_rows": int(duplicate_feature_groups["size"].sum()),
+                "duplicate_feature_groups_with_conflicting_labels": int(
+                    (duplicate_feature_groups["nunique"] > 1).sum()
+                ),
+                "test_rows_with_feature_vector_also_in_training": int(
+                    overlapping_test_rows
+                ),
             },
             "class_counts": {
                 str(label): int(count) for label, count in class_counts.items()

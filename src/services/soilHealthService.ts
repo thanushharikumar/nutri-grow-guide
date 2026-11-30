@@ -1,6 +1,10 @@
 import { supabase } from "@/integrations/supabase/client";
 import { Coordinates } from './weatherService';
 import { SoilGridsService } from './SoilGridsService';
+import {
+  compareSoilSources,
+  type SoilSourceComparison,
+} from "./soilSourceComparison";
 
 export interface SoilHealthData {
   soilType: 'sandy' | 'loamy' | 'clayey' | 'silty';
@@ -22,6 +26,14 @@ export interface SoilHealthData {
   };
   lastUpdated: Date;
   dataSource: 'soilgrids-api' | 'mock-regional' | 'soil-health-card';
+  sourceComparison?: SoilSourceComparison;
+  extractionCompleteness?: number;
+  defaultedFields?: string[];
+  availableProperties?: {
+    pH: boolean;
+    organicCarbon: boolean;
+    nitrogen: boolean;
+  };
 }
 
 // Import mock data from separate file
@@ -73,7 +85,9 @@ export const getSoilHealthData = async (coordinates: Coordinates): Promise<SoilH
         longitude: coordinates.lon
       },
       lastUpdated: new Date(),
-      dataSource: 'soilgrids-api'
+      dataSource: 'soilgrids-api',
+      defaultedFields: soilGridsData.defaultedFields,
+      availableProperties: soilGridsData.availableProperties,
     };
 
     console.log('✅ Retrieved soil health data:', soilData);
@@ -94,7 +108,20 @@ export const getSoilHealthData = async (coordinates: Coordinates): Promise<SoilH
         longitude: coordinates.lon
       },
       lastUpdated: new Date(),
-      dataSource: 'mock-regional'
+      dataSource: 'mock-regional',
+      defaultedFields: [
+        'soil type',
+        'pH',
+        'nitrogen',
+        'phosphorus',
+        'potassium',
+        'organic carbon',
+      ],
+      availableProperties: {
+        pH: false,
+        organicCarbon: false,
+        nitrogen: false,
+      }
     };
 
     console.log('✅ Retrieved soil health data (mock):', soilData);
@@ -137,14 +164,11 @@ export const uploadSoilHealthCard = async (file: File): Promise<SoilHealthData> 
 
   try {
     // Convert image to base64
-    const base64Image = await new Promise<string>((resolve, reject) => {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.readAsDataURL(file);
       reader.onload = () => {
-        const result = reader.result as string;
-        // Remove data URL prefix to get just the base64 content
-        const base64 = result.split(',')[1];
-        resolve(base64);
+        resolve(reader.result as string);
       };
       reader.onerror = error => reject(error);
     });
@@ -153,7 +177,7 @@ export const uploadSoilHealthCard = async (file: File): Promise<SoilHealthData> 
 
     // Call the extract-soil-health-card edge function
     const { data, error } = await supabase.functions.invoke('extract-soil-health-card', {
-      body: { image: base64Image }
+      body: { image: dataUrl }
     });
 
     if (error) {
@@ -173,23 +197,38 @@ export const uploadSoilHealthCard = async (file: File): Promise<SoilHealthData> 
     // Get user's current location for the soil data
     let latitude = 28.6139; // Default to Delhi
     let longitude = 77.2090;
+    let hasVerifiedLocation = false;
     
     try {
       const coords = await import('./weatherService').then(m => m.getUserLocation());
       latitude = coords.lat;
       longitude = coords.lon;
+      hasVerifiedLocation = true;
     } catch {
-      console.log('Using default coordinates');
+      console.warn('Location unavailable; SoilGrids comparison will be skipped');
     }
+
+    const soilTypes = ['sandy', 'loamy', 'clayey', 'silty'] as const;
+    const extractedSoilType = soilTypes.find(
+      (soilType) => soilType === extracted.soilType,
+    );
+    const defaultedFields = [
+      extractedSoilType == null ? 'soil type' : null,
+      extracted.pH == null ? 'pH' : null,
+      extracted.nitrogen == null ? 'nitrogen' : null,
+      extracted.phosphorus == null ? 'phosphorus' : null,
+      extracted.potassium == null ? 'potassium' : null,
+      extracted.organicCarbon == null ? 'organic carbon' : null,
+    ].filter((field): field is string => field !== null);
 
     // Build soil health data from extracted information
     const soilData: SoilHealthData = {
-      soilType: (extracted.soilType as any) || 'loamy', // Default if not detected
-      pH: extracted.pH || 6.5,
-      nitrogen: extracted.nitrogen || 150,
-      phosphorus: extracted.phosphorus || 25,
-      potassium: extracted.potassium || 120,
-      organicCarbon: extracted.organicCarbon || 1.2,
+      soilType: extractedSoilType ?? 'loamy',
+      pH: extracted.pH ?? 6.5,
+      nitrogen: extracted.nitrogen ?? 150,
+      phosphorus: extracted.phosphorus ?? 25,
+      potassium: extracted.potassium ?? 120,
+      organicCarbon: extracted.organicCarbon ?? 1.2,
       electricalConductivity: 0.5, // This is rarely on SHC, use default
       micronutrients: {
         iron: 15,
@@ -202,19 +241,46 @@ export const uploadSoilHealthCard = async (file: File): Promise<SoilHealthData> 
         longitude
       },
       lastUpdated: new Date(),
-      dataSource: 'soil-health-card'
+      dataSource: 'soil-health-card',
+      extractionCompleteness: extracted.completeness,
+      defaultedFields,
+      sourceComparison: {
+        status: 'unavailable',
+        reason: !hasVerifiedLocation
+          ? 'Location permission is needed to compare this card with SoilGrids.'
+          : extracted.pH == null
+          ? 'OCR did not extract a Soil Health Card pH value to compare.'
+          : 'SoilGrids data was unavailable for this location.',
+      },
     };
 
-    // Warn if confidence is low
-    if (extracted.confidence < 0.6) {
-      console.warn('⚠️ Low confidence extraction:', extracted.confidence);
+    if (hasVerifiedLocation && extracted.pH != null) {
+      const soilGridsData = await getSoilHealthData({
+        lat: latitude,
+        lon: longitude,
+      });
+      if (
+        soilGridsData.dataSource === 'soilgrids-api' &&
+        soilGridsData.availableProperties?.pH
+      ) {
+        soilData.sourceComparison = compareSoilSources(soilData, soilGridsData);
+      } else if (soilGridsData.dataSource === 'soilgrids-api') {
+        soilData.sourceComparison = {
+          status: 'unavailable',
+          reason: 'SoilGrids did not return a measured pH value for this location.',
+        };
+      }
     }
 
     console.log('✅ Soil Health Card processed successfully:', soilData);
     return soilData;
 
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('❌ Error processing Soil Health Card:', error);
-    throw new Error(error.message || 'Failed to process Soil Health Card');
+    throw new Error(
+      error instanceof Error
+        ? error.message
+        : 'Failed to process Soil Health Card',
+    );
   }
 };

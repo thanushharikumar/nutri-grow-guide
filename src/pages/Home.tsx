@@ -9,32 +9,32 @@ const Home = () => {
   const features = [
     {
       icon: <Leaf className="h-8 w-8 text-primary" />,
-      title: "Smart Soil Analysis",
-      description: "Advanced soil testing and nutrient analysis for optimal fertilizer recommendations."
+      title: "Soil Data Inputs",
+      description: "Review SoilGrids estimates and Soil Health Card OCR; confirm measurements and units with a soil test."
     },
     {
       icon: <TrendingUp className="h-8 w-8 text-earth" />,
-      title: "Crop Image Analysis",
-      description: "AI-powered crop health assessment using computer vision to detect nutrient deficiencies."
+      title: "Crop Image Screening",
+      description: "Experimental color-pattern screening that should not be treated as a crop diagnosis."
     },
     {
       icon: <Shield className="h-8 w-8 text-primary-glow" />,
       title: "Weather Integration",
-      description: "Real-time weather data integration for precise fertilizer timing recommendations."
+      description: "Optional weather inputs adjust the rule-based calculation; they are not validated timing advice."
     },
     {
       icon: <Users className="h-8 w-8 text-earth" />,
-      title: "Sustainable Practices",
-      description: "Promoting environmentally friendly farming with optimized fertilizer usage."
+      title: "Calculation Transparency",
+      description: "Inspect the nutrient inputs and multipliers; farm outcomes and environmental impact have not been measured."
     }
   ];
 
   const benefits = [
-    "Increase crop yield by up to 25%",
-    "Reduce fertilizer costs by 15-30%",
-    "Minimize environmental impact",
-    "Optimize application timing",
-    "Improve soil health over time"
+    "Enter soil measurements or use available location data",
+    "Review the rule-based nutrient calculation trace",
+    "See weather factors used by the current calculation",
+    "Compare SHC and SoilGrids pH when both sources are available",
+    "Treat all outputs as prototype estimates, not agronomic advice"
   ];
 
   return (
@@ -53,8 +53,8 @@ const Home = () => {
               <span className="block text-primary-glow">Usage Optimizer</span>
             </h1>
             <p className="text-xl lg:text-2xl mb-8 text-white/90 leading-relaxed">
-              Harness the power of AI, weather data, and soil science to optimize your fertilizer usage,
-              increase yields, and promote sustainable agriculture.
+              Explore soil and weather inputs with a transparent, rule-based fertilizer calculation.
+              Outputs are prototype estimates and have not been validated in field trials.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Link to="/recommendation">
@@ -82,11 +82,11 @@ const Home = () => {
         <div className="container mx-auto px-4">
           <div className="text-center mb-16">
             <h2 className="text-3xl lg:text-4xl font-bold text-foreground mb-4">
-              Advanced Agricultural Intelligence
+              Soil and Weather Data Tools
             </h2>
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              Our comprehensive platform combines cutting-edge technology with agricultural expertise
-              to deliver precise, sustainable fertilizer recommendations.
+              The app combines selected data sources with explicit calculation rules. It does not provide
+              a field-validated fertilizer advisory.
             </p>
           </div>
           
@@ -116,12 +116,11 @@ const Home = () => {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
             <div>
               <h2 className="text-3xl lg:text-4xl font-bold text-foreground mb-6">
-                Maximize Your Farm's Potential
+                Inspect the Calculation
               </h2>
               <p className="text-lg text-muted-foreground mb-8 leading-relaxed">
-                Our intelligent system analyzes multiple factors including soil composition, 
-                crop health, weather conditions, and historical data to provide you with 
-                the most accurate fertilizer recommendations.
+                Review the input values and multipliers used by the rule-based calculation.
+                Optional image screening is separate and does not change the nutrient quantities.
               </p>
               <div className="space-y-4">
                 {benefits.map((benefit, index) => (
@@ -137,21 +136,21 @@ const Home = () => {
               <Card className="bg-gradient-primary text-primary-foreground shadow-strong">
                 <CardContent className="p-8">
                   <div className="text-center">
-                    <div className="text-4xl lg:text-5xl font-bold mb-2">85%</div>
-                    <div className="text-lg mb-4">Average Sustainability Score</div>
+                    <div className="text-2xl lg:text-3xl font-bold mb-2">Model evaluation</div>
+                    <div className="text-lg mb-4">Classifier not used by active recommender</div>
                     <div className="text-sm opacity-90">
-                      Achieved by farmers using our recommendations
+                      It predicts fertilizer names and scored below the majority-class baseline.
                     </div>
                   </div>
                   
                   <div className="mt-8 grid grid-cols-2 gap-4 text-center">
                     <div>
-                      <div className="text-2xl font-bold">25%</div>
-                      <div className="text-sm opacity-90">Yield Increase</div>
+                      <div className="text-2xl font-bold">14.56%</div>
+                      <div className="text-sm opacity-90">Classifier test accuracy</div>
                     </div>
                     <div>
-                      <div className="text-2xl font-bold">30%</div>
-                      <div className="text-sm opacity-90">Cost Reduction</div>
+                      <div className="text-2xl font-bold">14.88%</div>
+                      <div className="text-sm opacity-90">Majority baseline</div>
                     </div>
                   </div>
                 </CardContent>
@@ -165,11 +164,10 @@ const Home = () => {
       <section className="py-20 bg-background">
         <div className="container mx-auto px-4 text-center">
           <h2 className="text-3xl lg:text-4xl font-bold text-foreground mb-6">
-            Ready to Transform Your Farming?
+            Explore the Recommendation Prototype
           </h2>
           <p className="text-lg text-muted-foreground mb-8 max-w-2xl mx-auto">
-            Join thousands of farmers who are already using our platform to optimize their 
-            fertilizer usage and increase their sustainability scores.
+            Review the calculation trace and verify soil measurements and units before interpreting results.
           </p>
           <Link to="/recommendation">
             <Button size="lg" className="bg-gradient-primary text-primary-foreground shadow-glow hover:shadow-strong transition-all duration-300 hover:scale-105">

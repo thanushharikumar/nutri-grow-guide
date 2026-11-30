@@ -25,11 +25,9 @@ interface RecommendationResultsProps {
   cropType: string;
 }
 
-const INR_EXCHANGE_RATE = 83;
-
 const RecommendationResults = ({ results, weather, cropAnalysis, cropType }: RecommendationResultsProps) => {
   const sustainabilityData = [
-    { name: 'Sustainability Score', value: results.sustainabilityScore, fill: 'hsl(var(--primary))' }
+    { name: 'Heuristic index', value: results.sustainabilityScore, fill: 'hsl(var(--primary))' }
   ];
 
   const nutrientData = [
@@ -37,9 +35,6 @@ const RecommendationResults = ({ results, weather, cropAnalysis, cropType }: Rec
     { name: 'Phosphorus (P₂O₅)', value: results.fertilizer.phosphorus, fill: 'hsl(var(--earth))' },
     { name: 'Potassium (K₂O)', value: results.fertilizer.potassium, fill: 'hsl(var(--primary-glow))' },
   ];
-
-  const costInINR = Math.max(0, results.costEstimate ?? 0);
-  const costInUSD = costInINR > 0 ? Math.round(costInINR / INR_EXCHANGE_RATE) : 0;
 
   const getHealthColor = (health: string) => {
     switch (health) {
@@ -62,13 +57,13 @@ const RecommendationResults = ({ results, weather, cropAnalysis, cropType }: Rec
 
   return (
     <div className="space-y-6">
-      {/* Sustainability Score & Overview */}
+      {/* Heuristic score & recommendation context */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-1 bg-gradient-primary text-primary-foreground shadow-medium">
           <CardHeader className="text-center pb-4">
             <CardTitle className="flex items-center justify-center space-x-2">
               <Leaf className="h-6 w-6" />
-              <span>Sustainability Score</span>
+              <span>Heuristic Sustainability Index</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="text-center">
@@ -83,9 +78,7 @@ const RecommendationResults = ({ results, weather, cropAnalysis, cropType }: Rec
               </ResponsiveContainer>
             </div>
             <p className="text-sm opacity-90">
-              {results.sustainabilityScore >= 80 ? "Excellent sustainability practices!" : 
-               results.sustainabilityScore >= 60 ? "Good environmental stewardship" :
-               "Room for sustainability improvement"}
+              Rule-based indicator only; it has not been validated against farm outcomes.
             </p>
           </CardContent>
         </Card>
@@ -94,33 +87,24 @@ const RecommendationResults = ({ results, weather, cropAnalysis, cropType }: Rec
           <CardHeader>
             <CardTitle className="flex items-center space-x-2 text-card-foreground">
               <TrendingUp className="h-6 w-6 text-primary" />
-              <span>Expected Outcomes</span>
+              <span>Recommendation Context</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="text-center">
-                <div className="text-3xl font-bold text-primary mb-2">
-                  +{results.expectedYieldIncrease}%
-                </div>
-                <div className="text-sm text-muted-foreground">Yield Increase</div>
-              </div>
-              <div className="text-center">
-                <div className="text-3xl font-bold text-earth mb-1">
-                  ₹{costInINR.toLocaleString('en-IN')}
-                </div>
-                {costInUSD > 0 && (
-                  <div className="text-xs text-muted-foreground mb-1">
-                    ≈ ${costInUSD.toLocaleString('en-US')}
-                  </div>
-                )}
-                <div className="text-sm text-muted-foreground">Cost per Hectare</div>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="text-center">
                 <div className="text-3xl font-bold text-primary-glow mb-2">
                   {cropType.charAt(0).toUpperCase() + cropType.slice(1)}
                 </div>
                 <div className="text-sm text-muted-foreground">Crop Type</div>
+              </div>
+              <div className="text-center">
+                <div className="text-xl font-semibold text-earth mb-2">
+                  Rule-based calculation
+                </div>
+                <div className="text-sm text-muted-foreground">
+                  Not the trained fertilizer-name classifier
+                </div>
               </div>
             </div>
           </CardContent>
@@ -182,6 +166,42 @@ const RecommendationResults = ({ results, weather, cropAnalysis, cropType }: Rec
         </CardContent>
       </Card>
 
+      <Card className="shadow-soft">
+        <CardHeader>
+          <CardTitle className="text-card-foreground">How the nutrient amounts were calculated</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            This prototype multiplies the crop baseline by the factors below and rounds to whole kg/ha.
+            These are transparent code rules, not a field-validated agronomic model.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            <div className="rounded-md border p-3">
+              <h4 className="font-semibold mb-2">Crop baseline (kg/ha)</h4>
+              <p>Source: {results.calculationTrace.baseRequirements.source === "crop-rule" ? "fertilizer_rules table" : "fallback defaults"}</p>
+              <p>N {results.calculationTrace.baseRequirements.nitrogen} · P₂O₅ {results.calculationTrace.baseRequirements.phosphorus} · K₂O {results.calculationTrace.baseRequirements.potassium}</p>
+            </div>
+            <div className="rounded-md border p-3">
+              <h4 className="font-semibold mb-2">Input soil values</h4>
+              <p>Type: {results.calculationTrace.soilInputs.soilType} · pH {results.calculationTrace.soilInputs.pH}</p>
+              <p>N {results.calculationTrace.soilInputs.nitrogen} · P {results.calculationTrace.soilInputs.phosphorus} · K {results.calculationTrace.soilInputs.potassium}</p>
+              <p>Organic carbon {results.calculationTrace.soilInputs.organicCarbon}%</p>
+            </div>
+            <div className="rounded-md border p-3">
+              <h4 className="font-semibold mb-2">Applied multipliers</h4>
+              <p>pH: {results.calculationTrace.multipliers.pH}</p>
+              <p>Soil type N/P/K: {results.calculationTrace.multipliers.soilType.nitrogen} / {results.calculationTrace.multipliers.soilType.phosphorus} / {results.calculationTrace.multipliers.soilType.potassium}</p>
+              <p>Existing nutrients N/P/K: {results.calculationTrace.multipliers.existingSoilNutrients.nitrogen} / {results.calculationTrace.multipliers.existingSoilNutrients.phosphorus} / {results.calculationTrace.multipliers.existingSoilNutrients.potassium}</p>
+              <p>Rainfall: {results.calculationTrace.multipliers.rainfall} · Temperature: {results.calculationTrace.multipliers.temperature}</p>
+            </div>
+            <div className="rounded-md border p-3">
+              <h4 className="font-semibold mb-2">Final nutrient targets (kg/ha)</h4>
+              <p>N {results.calculationTrace.finalRecommendation.nitrogen} · P₂O₅ {results.calculationTrace.finalRecommendation.phosphorus} · K₂O {results.calculationTrace.finalRecommendation.potassium}</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Product Recommendations */}
       <Card className="shadow-soft">
         <CardHeader>
@@ -216,27 +236,28 @@ const RecommendationResults = ({ results, weather, cropAnalysis, cropType }: Rec
           <CardHeader>
             <CardTitle className="flex items-center space-x-2 text-card-foreground">
               <Eye className="h-6 w-6 text-primary" />
-              <span>Crop Health Analysis</span>
+              <span>Experimental Image Screening</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div>
                 <div className="flex items-center space-x-3 mb-4">
-                  <div className="text-lg font-semibold text-card-foreground">Overall Health:</div>
+                  <div className="text-lg font-semibold text-card-foreground">Color-pattern flag:</div>
                   <Badge className={getHealthColor(cropAnalysis.cropHealth)}>
                     {cropAnalysis.cropHealth.toUpperCase()}
                   </Badge>
-                  <div className="text-sm text-muted-foreground">
-                    ({Math.round(cropAnalysis.confidence * 100)}% confidence)
-                  </div>
                 </div>
+                <p className="text-sm text-muted-foreground mb-4">
+                  A simple image heuristic, not a crop diagnosis or confidence estimate. It does not change
+                  the nutrient recommendation.
+                </p>
                 
                 {cropAnalysis.deficiencies.length > 0 ? (
                   <div>
                     <h4 className="font-semibold text-card-foreground mb-3 flex items-center">
                       <AlertCircle className="h-4 w-4 mr-2 text-destructive" />
-                      Detected Deficiencies
+                      Possible visual patterns
                     </h4>
                     <div className="space-y-3">
                       {cropAnalysis.deficiencies.map((deficiency, index) => (
@@ -249,9 +270,6 @@ const RecommendationResults = ({ results, weather, cropAnalysis, cropType }: Rec
                               {deficiency.severity}
                             </Badge>
                           </div>
-                          <div className="text-sm text-muted-foreground">
-                            <strong>Confidence:</strong> {Math.round(deficiency.confidence * 100)}%
-                          </div>
                           <div className="text-xs text-muted-foreground mt-1">
                             Symptoms: {deficiency.symptoms.join(', ')}
                           </div>
@@ -262,13 +280,13 @@ const RecommendationResults = ({ results, weather, cropAnalysis, cropType }: Rec
                 ) : (
                   <div className="flex items-center space-x-2 text-primary">
                     <CheckCircle2 className="h-5 w-5" />
-                    <span className="font-medium">No significant deficiencies detected</span>
+                    <span className="font-medium">The color heuristic did not flag a pattern</span>
                   </div>
                 )}
               </div>
               
               <div>
-                <h4 className="font-semibold text-card-foreground mb-3">AI Recommendations</h4>
+                <h4 className="font-semibold text-card-foreground mb-3">Follow-up notes</h4>
                 <div className="space-y-2">
                   {cropAnalysis.recommendations.map((recommendation, index) => (
                     <div key={index} className="flex items-start space-x-2">
@@ -386,7 +404,7 @@ const RecommendationResults = ({ results, weather, cropAnalysis, cropType }: Rec
             ) : (
               <div className="flex items-center space-x-2 text-primary">
                 <CheckCircle2 className="h-5 w-5" />
-                <span className="text-sm">Weather conditions are optimal for fertilizer application</span>
+                <span className="text-sm">No additional weather considerations were generated by the prototype rules.</span>
               </div>
             )}
           </CardContent>

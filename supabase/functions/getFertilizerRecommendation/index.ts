@@ -1,6 +1,10 @@
 import { serve } from 'https://deno.land/std@0.190.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.4';
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
+import {
+  calculateRecommendation,
+  type SoilInputs,
+} from "./recommendationLogic.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -26,19 +30,6 @@ const supabase = createClient(
   Deno.env.get('SUPABASE_ANON_KEY') ?? ''
 );
 
-interface RecommendationRequest {
-  cropType: string;
-  soilType: string;
-  pH: number;
-  nitrogen: number;
-  phosphorus: number;
-  potassium: number;
-  organicCarbon: number;
-  latitude?: number;
-  longitude?: number;
-  imageBase64?: string | null;
-}
-
 async function getFertilizerRecommendation(req: Request) {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -63,7 +54,7 @@ async function getFertilizerRecommendation(req: Request) {
       );
     }
 
-    const reqData = validationResult.data as RecommendationRequest;
+    const reqData = validationResult.data;
     console.log('Processing recommendation for crop:', reqData.cropType);
 
     // Get weather data if coordinates provided
@@ -76,7 +67,7 @@ async function getFertilizerRecommendation(req: Request) {
     }
 
     // Prepare soil data object
-    const soilData = {
+    const soilData: SoilInputs = {
       soilType: reqData.soilType,
       pH: reqData.pH,
       nitrogen: reqData.nitrogen,
@@ -92,47 +83,20 @@ async function getFertilizerRecommendation(req: Request) {
       .eq('crop', reqData.cropType.toLowerCase())
       .single();
 
-    let baseRecommendation = {
+    const hasCropRule = Boolean(fertilizerRule);
+    const baseRecommendation = {
       nitrogen: fertilizerRule?.n_min || 120,
       phosphorus: fertilizerRule?.p_min || 60,
       potassium: fertilizerRule?.k_min || 40
     };
 
-    // Apply soil-based adjustments
-    const pHAdjustment = soilData.pH < 6.0 ? 1.1 : soilData.pH > 8.0 ? 0.9 : 1.0;
-    
-    const soilTypeAdjustment: Record<string, { n: number; p: number; k: number }> = {
-      sandy: { n: 1.2, p: 1.1, k: 1.3 },
-      loamy: { n: 1.0, p: 1.0, k: 1.0 },
-      clayey: { n: 0.9, p: 1.2, k: 0.8 },
-      silty: { n: 1.0, p: 1.0, k: 1.1 }
-    };
-
-    const adjustment = soilTypeAdjustment[soilData.soilType] || { n: 1.0, p: 1.0, k: 1.0 };
-
-    // Adjust for existing soil nutrients
-    const nitrogenAdjustment = Math.max(0.3, 1 - (soilData.nitrogen / 300));
-    const phosphorusAdjustment = Math.max(0.3, 1 - (soilData.phosphorus / 50));
-    const potassiumAdjustment = Math.max(0.3, 1 - (soilData.potassium / 200));
-
-    // Weather adjustments
-    let rainfallAdjustment = 0.95;
-    let temperatureAdjustment = 1.0;
-    if (weatherData) {
-      rainfallAdjustment = weatherData.rainfall > 5 ? 1.1 : 0.95;
-      temperatureAdjustment = weatherData.temperature > 30 ? 1.05 : 1.0;
-    }
-
-    // Calculate final recommendation
-    const finalRecommendation = {
-      nitrogen: Math.round(baseRecommendation.nitrogen * 
-                pHAdjustment * adjustment.n * nitrogenAdjustment * 
-                rainfallAdjustment * temperatureAdjustment),
-      phosphorus: Math.round(baseRecommendation.phosphorus * 
-                  pHAdjustment * adjustment.p * phosphorusAdjustment * temperatureAdjustment),
-      potassium: Math.round(baseRecommendation.potassium * 
-                 pHAdjustment * adjustment.k * potassiumAdjustment * temperatureAdjustment)
-    };
+    const calculation = calculateRecommendation(
+      reqData.cropType,
+      soilData,
+      { ...baseRecommendation, source: hasCropRule ? "crop-rule" : "default" },
+      weatherData,
+    );
+    const { fertilizer: finalRecommendation, calculationTrace } = calculation;
 
     // Generate product recommendations
     const products = [
@@ -226,17 +190,9 @@ async function getFertilizerRecommendation(req: Request) {
     sustainabilityScore = Math.min(100, Math.max(0, Math.round(sustainabilityScore)));
 
     // Calculate cost per hectare using nutrient prices
-    const costEstimate = Math.round(
-      (finalRecommendation.nitrogen * 80) +      // ₹80 per kg of N
-      (finalRecommendation.phosphorus * 140) +   // ₹140 per kg of P2O5
-      (finalRecommendation.potassium * 62) +    // ₹62 per kg of K2O
-      (soilData.organicCarbon < 1.0 ? 500 : 0)    // ₹500 per hectare if OC < 1%
-    );
-
-    const expectedYieldIncrease = Math.round(5 + (sustainabilityScore - 50) * 0.3);
-
     const result = {
       fertilizer: finalRecommendation,
+      calculationTrace,
       fertilizers: [
         {
           type: "Urea",
@@ -264,8 +220,6 @@ async function getFertilizerRecommendation(req: Request) {
       sustainabilityScore,
       applicationSchedule,
       weatherConsiderations,
-      expectedYieldIncrease,
-      costEstimate,
       recommendations: [
         `Apply ${finalRecommendation.nitrogen} kg/ha of Nitrogen`,
         `Apply ${finalRecommendation.phosphorus} kg/ha of Phosphorus`,
@@ -285,8 +239,8 @@ async function getFertilizerRecommendation(req: Request) {
       products,
       application_schedule: applicationSchedule,
       sustainability_score: sustainabilityScore,
-      expected_yield_increase: expectedYieldIncrease,
-      cost_estimate: costEstimate,
+      expected_yield_increase: null,
+      cost_estimate: null,
       weather_considerations: weatherConsiderations
     });
 

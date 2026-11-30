@@ -17,7 +17,7 @@ export type Database = {
       crop_analysis: {
         Row: {
           analysis_date: string
-          confidence: number
+          confidence: number | null
           created_at: string
           crop_health: string
           deficiencies: Json
@@ -28,7 +28,7 @@ export type Database = {
         }
         Insert: {
           analysis_date?: string
-          confidence: number
+          confidence?: number | null
           created_at?: string
           crop_health: string
           deficiencies?: Json
@@ -39,7 +39,7 @@ export type Database = {
         }
         Update: {
           analysis_date?: string
-          confidence?: number
+          confidence?: number | null
           created_at?: string
           crop_health?: string
           deficiencies?: Json
@@ -53,11 +53,11 @@ export type Database = {
       fertilizer_recommendations: {
         Row: {
           application_schedule: Json
-          cost_estimate: number
+          cost_estimate: number | null
           created_at: string
           crop_analysis_id: string | null
           crop_type: string
-          expected_yield_increase: number
+          expected_yield_increase: number | null
           id: string
           nitrogen_recommendation: number
           phosphorus_recommendation: number
@@ -71,11 +71,11 @@ export type Database = {
         }
         Insert: {
           application_schedule?: Json
-          cost_estimate: number
+          cost_estimate?: number | null
           created_at?: string
           crop_analysis_id?: string | null
           crop_type: string
-          expected_yield_increase: number
+          expected_yield_increase?: number | null
           id?: string
           nitrogen_recommendation: number
           phosphorus_recommendation: number
@@ -89,11 +89,11 @@ export type Database = {
         }
         Update: {
           application_schedule?: Json
-          cost_estimate?: number
+          cost_estimate?: number | null
           created_at?: string
           crop_analysis_id?: string | null
           crop_type?: string
-          expected_yield_increase?: number
+          expected_yield_increase?: number | null
           id?: string
           nitrogen_recommendation?: number
           phosphorus_recommendation?: number

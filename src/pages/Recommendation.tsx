@@ -34,6 +34,19 @@ const formSchema = z.object({
 
 type FormData = z.infer<typeof formSchema>;
 
+const getErrorMessage = (error: unknown, fallback: string): string => {
+  if (error instanceof Error) return error.message;
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string"
+  ) {
+    return error.message;
+  }
+  return fallback;
+};
+
 const Recommendation = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState(0);
@@ -68,7 +81,7 @@ const Recommendation = () => {
       // Show prominent toast first
       toast({
         title: "📍 Location Permission Required",
-        description: "Your browser will ask for location access. Please click 'Allow' to get accurate soil data for your area.",
+        description: "Allow location access to request location-based soil estimates where the source is available.",
         duration: 5000,
       });
 
@@ -81,7 +94,7 @@ const Recommendation = () => {
           title: "✅ Location Detected",
           description: `Found: ${coordinates.lat.toFixed(4)}°N, ${coordinates.lon.toFixed(4)}°E`,
         });
-      } catch (error: any) {
+      } catch (error: unknown) {
         console.error('❌ Location error:', error);
 
         // Use default coordinates for demonstration (New Delhi area)
@@ -89,7 +102,7 @@ const Recommendation = () => {
 
         toast({
           title: "⚠️ Using Default Location",
-          description: "Location access denied. Using New Delhi as default. Enable location for accurate results.",
+          description: "Location access denied. New Delhi will be used; resulting soil values may be placeholders.",
           variant: "destructive",
           duration: 7000,
         });
@@ -111,20 +124,20 @@ const Recommendation = () => {
       form.setValue('potassium', soilData.potassium);
       form.setValue('organicCarbon', soilData.organicCarbon);
 
-      const sourceMessage = soilData.dataSource === 'soilgrids-api' 
-        ? 'Real-time data from SoilGrids Global Database'
-        : 'Using regional sample data (SoilGrids unavailable)';
+      const sourceMessage = soilData.dataSource === 'soilgrids-api'
+        ? 'SoilGrids response loaded; verify estimates against a soil test'
+        : 'Using regional placeholders; these are not measured soil values';
       
       toast({
         title: "Soil data loaded!",
         description: sourceMessage,
         variant: soilData.dataSource === 'soilgrids-api' ? "default" : "default"
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('❌ Error fetching soil data:', error);
       toast({
         title: "Soil data error",
-        description: error.message || "Failed to fetch soil health data. Please try again.",
+        description: getErrorMessage(error, "Failed to fetch soil health data. Please try again."),
         variant: "destructive",
       });
     } finally {
@@ -191,14 +204,14 @@ const Recommendation = () => {
         description: "Crop image loaded and validated successfully",
         variant: "default",
       });
-      toast({ title: 'Image validated', description: `Crop health: ${result.cropHealth}` });
-    } catch (err: any) {
+      toast({ title: 'Image validated', description: `Screening indicator: ${result.cropHealth}` });
+    } catch (err: unknown) {
       console.error('Image validation failed on upload:', err);
       setCropImage(null);
       setImagePreview(null);
       setImageValid(false);
       setCropAnalysis(null);
-      toast({ title: 'Invalid image', description: err?.message || 'Please upload a clear image of crops or leaves', variant: 'destructive' });
+      toast({ title: 'Invalid image', description: getErrorMessage(err, 'Please upload a clear image of crops or leaves'), variant: 'destructive' });
     }
   };
 
@@ -252,11 +265,11 @@ const Recommendation = () => {
         variant: "default"
       });
 
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('❌ SHC processing failed:', error);
       toast({
         title: "Error Processing SHC",
-        description: error.message || "Failed to process Soil Health Card. Please try again.",
+        description: getErrorMessage(error, "Failed to process Soil Health Card. Please try again."),
         variant: "destructive"
       });
     } finally {
@@ -313,7 +326,7 @@ const Recommendation = () => {
           setAnalysisProgress(40);
           toast({
             title: "Analyzing crop image...",
-            description: "AI is analyzing your crop for nutrient deficiencies",
+            description: "Applying a simple color-pattern screening heuristic",
           });
 
           try {
@@ -322,12 +335,12 @@ const Recommendation = () => {
             setImageValid(true);
             toast({
               title: "Crop analysis complete",
-              description: `Crop health assessed as ${cropAnalysisResult.cropHealth}`,
+              description: `Screening indicator: ${cropAnalysisResult.cropHealth}`,
             });
-          } catch (analysisError: any) {
+          } catch (analysisError: unknown) {
             console.error('Crop analysis failed:', analysisError);
             setImageValid(false);
-            throw new Error(analysisError?.message || "Please upload a valid crop image with visible plants or vegetation");
+            throw new Error(getErrorMessage(analysisError, "Please upload a valid crop image with visible plants or vegetation"));
           }
         }
       }
@@ -362,19 +375,7 @@ const Recommendation = () => {
         }
       }
 
-      // Compress and convert image to base64 if provided
-      let imageBase64: string | null = null;
-      if (cropImage) {
-        toast({
-          title: "Processing image...",
-          description: "Compressing and preparing image for analysis",
-        });
-        const { prepareImageFile } = await import('@/services/imageUtils');
-        imageBase64 = await prepareImageFile(cropImage, 800, 0.7);
-        console.log('Image prepared, base64 length:', imageBase64?.length);
-      }
-
-      // Call the edge function directly with compressed image
+      // The image analysis is client-side; the edge function needs soil and weather inputs only.
       const { callRecommendationApi } = await import('@/services/imageUtils');
       const recommendation = await callRecommendationApi({
         cropType: data.cropType,
@@ -385,8 +386,7 @@ const Recommendation = () => {
         potassium: soilData.potassium,
         organicCarbon: soilData.organicCarbon,
         latitude,
-        longitude,
-        imageBase64
+        longitude
       });
 
       console.log('Edge function response:', recommendation);
@@ -399,11 +399,11 @@ const Recommendation = () => {
         description: `Sustainability score: ${recommendation.sustainabilityScore}%`,
       });
 
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Recommendation generation failed:', error);
       toast({
         title: "Analysis failed",
-        description: error?.message || "Please check your inputs and try again",
+        description: getErrorMessage(error, "Please check your inputs and try again"),
         variant: "destructive",
       });
     } finally {
@@ -455,8 +455,8 @@ const Recommendation = () => {
             Get Your Fertilizer Recommendation
           </h1>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Provide your soil analysis data and crop information to receive personalized, 
-            sustainable fertilizer recommendations powered by AI and real-time weather data.
+            Provide soil analysis and crop information to receive a rule-based fertilizer estimate
+            adjusted for soil inputs and available weather data.
           </p>
         </div>
 
@@ -719,6 +719,71 @@ const Recommendation = () => {
                   </div>
                 ) : (
                   <div className="animate-in slide-in-from-bottom-4 duration-700 space-y-6">
+                    {soilHealthData.defaultedFields?.length ? (
+                      <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-card-foreground" role="alert">
+                        <p className="font-semibold">Some fields are placeholders.</p>
+                        <p>
+                          The source did not provide: {soilHealthData.defaultedFields.join(', ')}.
+                          Shown values are defaults; edit these fields and verify units before continuing.
+                        </p>
+                        {soilHealthData.dataSource === 'soilgrids-api' && (
+                          <p className="mt-1">
+                            SoilGrids reports total nitrogen, not the available nitrogen used by this form.
+                            Enter N/P/K from a compatible soil test before relying on the calculation.
+                          </p>
+                        )}
+                        {soilHealthData.dataSource === 'mock-regional' && (
+                          <p className="mt-1">
+                            Regional fallback values are examples, not measurements.
+                          </p>
+                        )}
+                      </div>
+                    ) : null}
+                    {soilHealthData.dataSource === 'soil-health-card' && (
+                      <div className="space-y-3">
+                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-card-foreground">
+                          <p className="font-semibold">Check OCR values and units before continuing.</p>
+                          <p className="mt-1">
+                            The recommendation form expects N/P/K in ppm. Soil Health Cards may report
+                            available nutrients in kg/ha; this app does not convert between those units.
+                            Confirm the card units and correct the editable fields as needed.
+                          </p>
+                          {typeof soilHealthData.extractionCompleteness === 'number' && (
+                            <p className="mt-2">
+                              OCR field completeness: {Math.round(soilHealthData.extractionCompleteness * 100)}%
+                              (not an accuracy or recommendation-confidence score).
+                            </p>
+                          )}
+                        </div>
+                        {soilHealthData.sourceComparison && (
+                          <div className="rounded-lg border p-4 text-sm">
+                            <h3 className="font-semibold text-card-foreground">Soil Health Card vs SoilGrids</h3>
+                            {soilHealthData.sourceComparison.status === 'compared' ? (
+                              <>
+                                <div className="mt-2 space-y-2">
+                                  {soilHealthData.sourceComparison.fields?.map((field) => (
+                                    <p key={field.label}>
+                                      {field.label}: card {field.cardValue}{field.unit} · SoilGrids {field.soilGridsValue}{field.unit}
+                                      {' '}· difference {field.absoluteDifference}{field.unit}
+                                      {' '}· {field.status === 'review' ? 'review difference' : 'within provisional threshold'}
+                                    </p>
+                                  ))}
+                                </div>
+                                <p className="mt-2 text-muted-foreground">
+                                  The 0.5 pH-unit review threshold is an initial app heuristic, not a validated
+                                  agronomic tolerance. Organic carbon and N/P/K are not compared because their
+                                  source measurements are not normalized in this app.
+                                </p>
+                              </>
+                            ) : (
+                              <p className="mt-2 text-muted-foreground">
+                                Comparison unavailable: {soilHealthData.sourceComparison.reason}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                       <FormField
                         control={form.control}
@@ -736,7 +801,7 @@ const Recommendation = () => {
                                 {...field}
                                 onChange={(e) => field.onChange(parseFloat(e.target.value))}
                                 className="bg-background"
-                                readOnly
+                                readOnly={soilHealthData.dataSource !== 'soil-health-card' && !soilHealthData.defaultedFields?.includes('pH')}
                               />
                             </FormControl>
                             <FormDescription>
@@ -762,7 +827,7 @@ const Recommendation = () => {
                                 {...field}
                                 onChange={(e) => field.onChange(parseFloat(e.target.value))}
                                 className="bg-background"
-                                readOnly
+                                readOnly={soilHealthData.dataSource !== 'soil-health-card' && !soilHealthData.defaultedFields?.includes('nitrogen')}
                               />
                             </FormControl>
                             <FormDescription>
@@ -788,7 +853,7 @@ const Recommendation = () => {
                                 {...field}
                                 onChange={(e) => field.onChange(parseFloat(e.target.value))}
                                 className="bg-background"
-                                readOnly
+                                readOnly={soilHealthData.dataSource !== 'soil-health-card' && !soilHealthData.defaultedFields?.includes('phosphorus')}
                               />
                             </FormControl>
                             <FormDescription>
@@ -814,7 +879,7 @@ const Recommendation = () => {
                                 {...field}
                                 onChange={(e) => field.onChange(parseFloat(e.target.value))}
                                 className="bg-background"
-                                readOnly
+                                readOnly={soilHealthData.dataSource !== 'soil-health-card' && !soilHealthData.defaultedFields?.includes('potassium')}
                               />
                             </FormControl>
                             <FormDescription>
@@ -841,7 +906,7 @@ const Recommendation = () => {
                                 {...field}
                                 onChange={(e) => field.onChange(parseFloat(e.target.value))}
                                 className="bg-background"
-                                readOnly
+                                readOnly={soilHealthData.dataSource !== 'soil-health-card' && !soilHealthData.defaultedFields?.includes('organic carbon')}
                               />
                             </FormControl>
                             <FormDescription>
@@ -856,7 +921,13 @@ const Recommendation = () => {
                     <div className="bg-muted/50 p-4 rounded-lg">
                       <div className="flex items-center space-x-2 text-sm text-muted-foreground">
                         <MapPin className="h-4 w-4" />
-                        <span>Data automatically populated from Soil Health Card for your location</span>
+                        <span>
+                          {soilHealthData.dataSource === 'soil-health-card'
+                            ? 'Extracted from the uploaded Soil Health Card; verify all values before use.'
+                            : soilHealthData.dataSource === 'soilgrids-api'
+                            ? 'Soil values retrieved from SoilGrids for this location.'
+                            : 'Regional sample data is being used because SoilGrids was unavailable.'}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -887,7 +958,7 @@ const Recommendation = () => {
                     )}
                   </Button>
                   <p className="text-sm text-muted-foreground mt-3">
-                    Our AI will analyze your data with weather conditions to provide personalized recommendations
+                    Review input units carefully. This prototype does not provide field-validated agronomic advice.
                   </p>
                 </div>
               </CardContent>

@@ -7,7 +7,7 @@ const Footer = () => {
             Sustainable Fertilizer Usage Optimizer
           </p>
           <p className="text-muted-foreground text-xs mt-1">
-            Optimizing agriculture for a sustainable future
+            Exploring transparent, rule-based soil inputs
           </p>
         </div>
       </div>

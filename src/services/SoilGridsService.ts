@@ -17,13 +17,19 @@ export interface SoilGridsData {
   pH: number;
   organicCarbon: number;
   soilType: 'sandy' | 'loamy' | 'clayey' | 'silty';
+  availableProperties: {
+    pH: boolean;
+    organicCarbon: boolean;
+    nitrogen: boolean;
+  };
+  defaultedFields: string[];
 }
 
 export class SoilGridsService {
   static async getSoilProperties(
     lat: number, 
     lon: number, 
-    variables: string[] = ['nitrogen', 'phh2o', 'ocd', 'clay', 'sand']
+    variables: string[] = ['phh2o', 'soc', 'clay', 'sand']
   ): Promise<SoilGridResponse> {
     const url = `https://rest.isric.org/soilgrids/v2.0/properties/query`;
     const params = new URLSearchParams({
@@ -45,26 +51,34 @@ export class SoilGridsService {
   static mapToSoilData(rawData: SoilGridResponse): SoilGridsData {
     const layers = rawData.properties.layers;
 
-    // Extract nitrogen (cg/kg) - convert to kg/ha
-    const nitrogenLayer = layers.find(l => l.name === 'nitrogen');
-    const nitrogen = nitrogenLayer?.depths.find(d => d.depth_interval === '0-5cm')?.values.mean ?? 200;
+    const defaultedFields: string[] = ['nitrogen'];
+    const nitrogen = 200;
     
     // Extract pH (pH * 10)
     const phLayer = layers.find(l => l.name === 'phh2o');
-    const phValue = phLayer?.depths.find(d => d.depth_interval === '0-5cm')?.values.mean ?? 65;
-    const pH = phValue / 10;
+    const phValue = phLayer?.depths.find(d => d.depth_interval === '0-5cm')?.values.mean;
+    const pHAvailable = typeof phValue === 'number' && Number.isFinite(phValue);
+    const pH = pHAvailable ? phValue / 10 : 6.5;
+    if (!pHAvailable) defaultedFields.push('pH');
 
-    // Extract organic carbon (dg/kg) - convert to %
-    const ocLayer = layers.find(l => l.name === 'ocd');
-    const organicCarbon = (ocLayer?.depths.find(d => d.depth_interval === '0-5cm')?.values.mean ?? 10) / 10;
+    // SoilGrids SOC is mapped in dg/kg: divide by 10 for g/kg, then by 10 for percent.
+    const ocLayer = layers.find(l => l.name === 'soc');
+    const organicCarbonValue = ocLayer?.depths.find(d => d.depth_interval === '0-5cm')?.values.mean;
+    const organicCarbonAvailable = typeof organicCarbonValue === 'number' && Number.isFinite(organicCarbonValue);
+    const organicCarbon = organicCarbonAvailable ? organicCarbonValue / 100 : 1;
+    if (!organicCarbonAvailable) defaultedFields.push('organic carbon');
 
     // Extract clay percentage
     const clayLayer = layers.find(l => l.name === 'clay');
-    const clayPercent = (clayLayer?.depths.find(d => d.depth_interval === '0-5cm')?.values.mean ?? 20) / 10;
+    const clayValue = clayLayer?.depths.find(d => d.depth_interval === '0-5cm')?.values.mean;
+    const clayAvailable = typeof clayValue === 'number' && Number.isFinite(clayValue);
+    const clayPercent = (clayAvailable ? clayValue : 200) / 10;
 
     // Extract sand percentage
     const sandLayer = layers.find(l => l.name === 'sand');
-    const sandPercent = (sandLayer?.depths.find(d => d.depth_interval === '0-5cm')?.values.mean ?? 40) / 10;
+    const sandValue = sandLayer?.depths.find(d => d.depth_interval === '0-5cm')?.values.mean;
+    const sandAvailable = typeof sandValue === 'number' && Number.isFinite(sandValue);
+    const sandPercent = (sandAvailable ? sandValue : 400) / 10;
 
     // Determine soil type based on clay and sand percentages
     let soilType: 'sandy' | 'loamy' | 'clayey' | 'silty';
@@ -77,11 +91,13 @@ export class SoilGridsService {
     } else {
       soilType = 'loamy';
     }
+    if (!clayAvailable || !sandAvailable) defaultedFields.push('soil type');
 
     // Default values for P and K (SoilGrids doesn't provide these directly)
     // These would typically come from local soil testing
     const phosphorus = 15; // Default medium value
     const potassium = 150; // Default medium value
+    defaultedFields.push('phosphorus', 'potassium');
 
     return {
       nitrogen: Math.round(nitrogen),
@@ -89,7 +105,13 @@ export class SoilGridsService {
       potassium,
       pH: Number(pH.toFixed(1)),
       organicCarbon: Number(organicCarbon.toFixed(2)),
-      soilType
+      soilType,
+      availableProperties: {
+        pH: pHAvailable,
+        organicCarbon: organicCarbonAvailable,
+        nitrogen: false,
+      },
+      defaultedFields
     };
   }
 

@@ -1,10 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 
-// Mock CNN analysis service for crop nutrient deficiency detection
+// Client-side color heuristics for experimental crop-image screening.
 export interface NutrientDeficiency {
   nutrient: 'nitrogen' | 'phosphorus' | 'potassium' | 'iron' | 'magnesium';
   severity: 'low' | 'moderate' | 'high';
-  confidence: number;
   symptoms: string[];
 }
 
@@ -12,7 +11,6 @@ export interface CropAnalysisResult {
   cropHealth: 'excellent' | 'good' | 'fair' | 'poor';
   deficiencies: NutrientDeficiency[];
   recommendations: string[];
-  confidence: number;
 }
 
 interface ColorAnalysis {
@@ -72,7 +70,7 @@ const analyzeLeafColor = (data: Uint8ClampedArray): ColorAnalysis => {
 };
 
 /**
- * Validate crop image using Google Vision API via edge function
+ * Validate crop image using Kindwise Crop.health via edge function
  */
 const validateCropImage = async (imageFile: File): Promise<boolean> => {
   const reader = new FileReader();
@@ -103,9 +101,9 @@ const validateCropImage = async (imageFile: File): Promise<boolean> => {
           return;
         }
 
-        console.log('✅ Image validated by Google Vision API:', response.data);
+        console.log('✅ Image validated by Kindwise Crop.health:', response.data);
         resolve(true);
-      } catch (error: any) {
+      } catch (error: unknown) {
         console.error('Validation request failed:', error);
         reject(new Error('Failed to validate image'));
       }
@@ -117,7 +115,7 @@ const validateCropImage = async (imageFile: File): Promise<boolean> => {
 };
 
 export const analyzeCropImage = async (imageFile: File): Promise<CropAnalysisResult> => {
-  console.log('Starting AI-powered crop image analysis for:', imageFile.name);
+  console.log('Starting heuristic crop-image screening for:', imageFile.name);
 
   // Immediate file validation
   if (!imageFile) {
@@ -134,8 +132,8 @@ export const analyzeCropImage = async (imageFile: File): Promise<CropAnalysisRes
     throw new Error('Invalid file type. Please upload a JPEG or PNG image.');
   }
 
-  // First, validate with Google Vision API
-  console.log('🔍 Validating image with Google Vision API...');
+  // First, validate with Kindwise Crop.health.
+  console.log('🔍 Validating image with Kindwise Crop.health...');
   await validateCropImage(imageFile);
   console.log('✅ Image validated as crop/plant image');
 
@@ -245,7 +243,7 @@ export const analyzeCropImage = async (imageFile: File): Promise<CropAnalysisRes
           edgePercentage: edgePercentage.toFixed(1) + '%'
         });
         
-        // Google Vision API has already validated this is a crop image
+        // Kindwise has already validated this is a crop image
         // Client-side checks are only for quality warnings, not rejection
         console.log('✅ Image passed Google Vision API validation - proceeding with analysis');
         
@@ -262,7 +260,6 @@ export const analyzeCropImage = async (imageFile: File): Promise<CropAnalysisRes
           deficiencies.push({
             nutrient: 'nitrogen',
             severity: colorAnalysis.yellowishPixels > 20 ? 'high' : colorAnalysis.yellowishPixels > 15 ? 'moderate' : 'low',
-            confidence: 0.75 + (colorAnalysis.yellowishPixels / 100),
             symptoms: ['Yellowing of lower leaves', 'Stunted growth', 'Pale leaf color']
           });
         }
@@ -272,7 +269,6 @@ export const analyzeCropImage = async (imageFile: File): Promise<CropAnalysisRes
           deficiencies.push({
             nutrient: 'phosphorus',
             severity: colorAnalysis.darkPixels > 15 ? 'high' : colorAnalysis.darkPixels > 10 ? 'moderate' : 'low',
-            confidence: 0.70 + (colorAnalysis.darkPixels / 100),
             symptoms: ['Purple/reddish leaf coloration', 'Delayed maturity', 'Dark green/blue-ish leaves']
           });
         }
@@ -283,7 +279,6 @@ export const analyzeCropImage = async (imageFile: File): Promise<CropAnalysisRes
           deficiencies.push({
             nutrient: 'potassium',
             severity: colorAnalysis.palePixels > 20 ? 'high' : colorAnalysis.palePixels > 15 ? 'moderate' : 'low',
-            confidence: 0.72 + (colorAnalysis.palePixels / 100),
             symptoms: ['Brown leaf edges', 'Weak stems', 'Pale, washed-out appearance']
           });
         }
@@ -301,34 +296,17 @@ export const analyzeCropImage = async (imageFile: File): Promise<CropAnalysisRes
         // Generate recommendations
         const recommendations: string[] = [];
         if (deficiencies.length === 0) {
-          recommendations.push('Crop appears healthy. Continue current fertilization practices.');
-          recommendations.push('Monitor crop regularly for any changes.');
+          recommendations.push('This color heuristic did not flag a pattern; it cannot confirm crop health.');
+          recommendations.push('Use field inspection and soil or tissue testing for diagnosis.');
         } else {
-          deficiencies.forEach(def => {
-            switch(def.nutrient) {
-              case 'nitrogen':
-                recommendations.push('Add Urea (46-0-0) or Ammonium Sulfate (21-0-0) - Apply 20-30 kg/ha');
-                break;
-              case 'phosphorus':
-                recommendations.push('Apply DAP (18-46-0) or Single Super Phosphate - Apply 15-25 kg/ha P₂O₅');
-                break;
-              case 'potassium':
-                recommendations.push('Add MOP (Muriate of Potash) or Sulphate of Potash - Apply 10-20 kg/ha K₂O');
-                break;
-            }
-          });
-          
-          if (cropHealth === 'poor') {
-            recommendations.push('⚠️ Soil testing strongly recommended');
-            recommendations.push('Consider foliar spray for quick nutrient uptake');
-          }
+          recommendations.push('Color patterns may be affected by lighting, cultivar, disease, or image quality.');
+          recommendations.push('Confirm possible deficiencies with field inspection and soil or tissue testing.');
         }
         
         const result: CropAnalysisResult = {
           cropHealth,
           deficiencies,
-          recommendations,
-          confidence: 0.80 + (greenPercentage / 500) // 0.80-0.92 range
+          recommendations
         };
         
         // Store in database
@@ -338,7 +316,7 @@ export const analyzeCropImage = async (imageFile: File): Promise<CropAnalysisRes
             crop_health: result.cropHealth,
             deficiencies: JSON.parse(JSON.stringify(result.deficiencies)),
             recommendations: result.recommendations,
-            confidence: result.confidence
+            confidence: null
           })
           .select()
           .single()

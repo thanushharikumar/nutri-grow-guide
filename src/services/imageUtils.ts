@@ -1,3 +1,6 @@
+import type { RecommendationResult } from "@/services/recommendationEngine";
+import { supabase } from "@/integrations/supabase/client";
+
 /**
  * Compress and convert image file to base64 (without data URL prefix)
  * @param file - The image file to process
@@ -60,7 +63,7 @@ export async function prepareImageFile(
 }
 
 /**
- * Call the fertilizer recommendation API directly
+ * Call the authenticated fertilizer recommendation Edge Function
  * @param payload - Request payload containing crop and soil data
  * @returns Recommendation result from the edge function
  */
@@ -75,22 +78,18 @@ export async function callRecommendationApi(payload: {
   latitude?: number;
   longitude?: number;
   imageBase64?: string | null;
-}): Promise<any> {
-  const FUNC_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/getFertilizerRecommendation`;
+}): Promise<RecommendationResult> {
+  const { data, error } = await supabase.functions.invoke<RecommendationResult>(
+    "getFertilizerRecommendation",
+    { body: payload },
+  );
 
-  const response = await fetch(FUNC_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({ error: "unknown" }));
-    throw new Error(err.error || "Edge function error");
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!data) {
+    throw new Error("The recommendation function returned no data");
   }
 
-  return await response.json();
+  return data;
 }

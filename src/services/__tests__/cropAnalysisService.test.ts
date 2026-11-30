@@ -5,12 +5,13 @@ import { supabase } from '@/integrations/supabase/client';
 // Mock supabase client
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
+    functions: {
+      invoke: vi.fn().mockResolvedValue({ data: { valid: true }, error: null })
+    },
     from: () => ({
       insert: () => ({
         select: () => ({
-          single: () => ({
-            then: (callback: any) => callback({ error: null })
-          })
+          single: () => Promise.resolve({ error: null })
         })
       })
     })
@@ -97,6 +98,16 @@ function createMockFile(name: string, type: string = 'image/jpeg', size: number 
 describe('analyzeCropImage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('Image', class {
+      width = 400;
+      height = 300;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+
+      set src(_value: string) {
+        this.onload?.();
+      }
+    });
   });
   
   it('should reject files over 5MB', async () => {
@@ -126,7 +137,7 @@ describe('analyzeCropImage', () => {
     // Create custom mock canvas context
     const mockCtx = {
       drawImage: vi.fn(),
-      getImageData: vi.fn(() => new ImageData(mockData, 400, 300)),
+      getImageData: vi.fn(() => ({ data: mockData } as ImageData)),
       canvas: document.createElement('canvas')
     };
     mockCtx.canvas.width = 400;
@@ -140,12 +151,11 @@ describe('analyzeCropImage', () => {
     
     expect(mockCtx.drawImage).toHaveBeenCalled();
     expect(mockCtx.getImageData).toHaveBeenCalled();
-    expect(result.cropHealth).toBe('good');
     expect(result.recommendations.length).toBeGreaterThan(0);
-    expect(result.confidence).toBeGreaterThan(0.8);
+    expect(result).not.toHaveProperty('confidence');
   });
   
-  it('should reject images with too much sky', async () => {
+  it('should continue screening an image with substantial blue content', async () => {
     const mockData = createMockImageData({
       greenPercentage: 30,
       strongGreenPercentage: 15,
@@ -155,7 +165,7 @@ describe('analyzeCropImage', () => {
     // Create custom mock canvas context
     const mockCtx = {
       drawImage: vi.fn(),
-      getImageData: vi.fn(() => new ImageData(mockData, 400, 300)),
+      getImageData: vi.fn(() => ({ data: mockData } as ImageData)),
       canvas: document.createElement('canvas')
     };
     mockCtx.canvas.width = 400;
@@ -164,12 +174,11 @@ describe('analyzeCropImage', () => {
     // Mock getContext
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => mockCtx as unknown as CanvasRenderingContext2D);
     
-    await expect(analyzeCropImage(createMockFile('sky_heavy.jpg')))
-      .rejects
-      .toThrow('too much sky/water content');
+    const result = await analyzeCropImage(createMockFile('sky_heavy.jpg'));
+    expect(result.recommendations.length).toBeGreaterThan(0);
   });
   
-  it('should reject images with insufficient green content', async () => {
+  it('should continue screening an image with little green content', async () => {
     const mockData = createMockImageData({
       greenPercentage: 15,  // Too low
       strongGreenPercentage: 5
@@ -178,7 +187,7 @@ describe('analyzeCropImage', () => {
     // Create custom mock canvas context
     const mockCtx = {
       drawImage: vi.fn(),
-      getImageData: vi.fn(() => new ImageData(mockData, 400, 300)),
+      getImageData: vi.fn(() => ({ data: mockData } as ImageData)),
       canvas: document.createElement('canvas')
     };
     mockCtx.canvas.width = 400;
@@ -187,9 +196,8 @@ describe('analyzeCropImage', () => {
     // Mock getContext
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => mockCtx as unknown as CanvasRenderingContext2D);
     
-    await expect(analyzeCropImage(createMockFile('low_green.jpg')))
-      .rejects
-      .toThrow('insufficient green');
+    const result = await analyzeCropImage(createMockFile('low_green.jpg'));
+    expect(result.recommendations.length).toBeGreaterThan(0);
   });
   
   it('should detect nitrogen deficiency', async () => {
@@ -210,7 +218,7 @@ describe('analyzeCropImage', () => {
     // Create custom mock canvas context
     const mockCtx = {
       drawImage: vi.fn(),
-      getImageData: vi.fn(() => new ImageData(mockData, 400, 300)),
+      getImageData: vi.fn(() => ({ data: mockData } as ImageData)),
       canvas: document.createElement('canvas')
     };
     mockCtx.canvas.width = 400;

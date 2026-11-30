@@ -2,68 +2,49 @@
 
 ## 📋 Executive Summary
 
-This is an **AI-powered agricultural platform** that helps farmers optimize fertilizer usage by combining:
-- **Real-time soil health data** (from GPS location or uploaded Soil Health Cards)
-- **AI-powered crop image analysis** (detecting nutrient deficiencies)
-- **Weather data integration** (for optimal application timing)
-- **Machine learning recommendations** (personalized fertilizer suggestions)
+This project is a prototype for exploring soil inputs, weather context, image screening, and transparent rule-based fertilizer calculations. It is not a field-validated agronomic advisory.
 
-The platform promotes **sustainable agriculture** by reducing fertilizer waste, increasing crop yields, and minimizing environmental impact.
+The active recommendation endpoint uses fixed rules and crop baselines. A separately evaluated classifier is not connected to the app.
 
 ---
 
-## 🎯 Core Problem Solved
+## 🎯 Project Goal
 
-**Problem**: Farmers often overuse or misuse fertilizers, leading to:
-- Increased costs (15-30% waste)
-- Environmental pollution
-- Reduced crop yields
-- Soil degradation
+**Problem**: Fertilizer selection and use depend on soil tests, crop requirements, and local guidance.
 
-**Solution**: An intelligent system that provides data-driven, personalized fertilizer recommendations based on:
-1. Actual soil composition (from real databases or uploaded cards)
-2. Visual crop health analysis (AI image processing)
-3. Current weather conditions
-4. Crop-specific nutrient requirements
+**Prototype approach**: The app displays soil inputs and applies explicit multipliers. It does not claim measured yield or cost improvements.
 
 ---
 
 ## 🚀 Key Features
 
 ### 1. **Smart Soil Analysis**
-- **GPS-based data fetching**: Automatically retrieves soil data from SoilGrids API based on user's location
-- **Soil Health Card (SHC) upload**: Users can upload their official SHC image, and the system extracts data using OCR (Google Vision API)
-- **Real-time data**: Integrates with global soil databases for accurate, location-specific information
-- **Fallback system**: Uses regional mock data if APIs are unavailable
+- **Location lookup**: Requests SoilGrids spatial estimates; availability may vary and estimates are not laboratory measurements
+- **Soil Health Card (SHC) upload**: Google Vision OCR extracts text; completeness is not an accuracy score
+- **Source comparison**: Compares pH from a Soil Health Card with SoilGrids when both are available; the threshold is provisional and not an agronomic tolerance
+- **Fallback system**: Regional sample values are marked as placeholders when APIs are unavailable
 
-**Data Retrieved:**
+**Data fields:**
 - Soil type (sandy, loamy, clayey, silty)
-- pH level
-- Nitrogen, Phosphorus, Potassium levels (ppm)
-- Organic Carbon percentage
-- Micronutrients (Iron, Manganese, Zinc, Copper)
+- pH and soil organic carbon estimates when SoilGrids returns them
+- Available N/P/K values in ppm are editable placeholders unless entered from a compatible soil test
+- SoilGrids total nitrogen is not used as available nitrogen; it is a different measurement
+- Micronutrient values are demonstration defaults, not measured data
 
-### 2. **AI-Powered Crop Image Analysis**
-- **Image validation**: Uses Google Vision API to verify uploaded images contain crops/plants
-- **Color pattern analysis**: Analyzes pixel-level color data to detect nutrient deficiencies
-- **Deficiency detection**: Identifies:
-  - **Nitrogen deficiency**: Yellowish/pale leaves
-  - **Phosphorus deficiency**: Dark/purple tint
-  - **Potassium deficiency**: Pale/washed-out appearance
-- **Health assessment**: Categorizes crop health as excellent/good/fair/poor
-- **Confidence scoring**: Provides confidence levels for each detection
+### 2. **Experimental Crop Image Screening**
+- **Image validation**: Uses Kindwise Crop.health to check uploaded images for plants/crops
+- **Color pattern analysis**: A simple heuristic flags possible visual patterns; it does not identify nutrient deficiencies
+- **Limitations**: It is not a diagnosis, has no calibrated confidence score, and does not change fertilizer quantities
 
 ### 3. **Weather Integration**
-- Fetches real-time weather data from OpenWeatherMap API
-- Considers temperature, humidity, precipitation for fertilizer timing
-- Location-based weather recommendations
+- Requests weather data from OpenWeatherMap when available
+- Rainfall and temperature inputs adjust the rule-based calculation
+- Timing advice has not been validated in field trials
 
-### 4. **Intelligent Recommendations**
-- **Multi-factor analysis**: Combines soil data, crop analysis, weather, and crop type
-- **Personalized suggestions**: Specific fertilizer types and quantities
-- **Sustainability scoring**: Calculates environmental impact score (0-100%)
-- **Application timing**: Suggests optimal times based on weather
-- **Cost optimization**: Recommends efficient fertilizer combinations
+### 4. **Rule-Based Recommendation Prototype**
+- **Rule-based calculation**: Uses database crop baselines or fixed defaults, then applies pH, soil-type, soil-nutrient, and weather multipliers
+- **Calculation trace**: Shows baseline values, inputs, multipliers, and final N/P/K quantities
+- **Prototype status**: The rules and sustainability index have not been validated in field trials; outputs are not application instructions
 
 ---
 
@@ -72,9 +53,9 @@ The platform promotes **sustainable agriculture** by reducing fertilizer waste, 
 ### **Frontend Stack**
 - **Framework**: React 18 with TypeScript
 - **Build Tool**: Vite (fast development and optimized builds)
-- **UI Library**: 
+- **UI Library**:
   - Tailwind CSS (styling)
-  - shadcn/ui (component library - 48+ components)
+  - shadcn/ui components
   - Radix UI (accessible primitives)
 - **State Management**: React Query (TanStack Query) for server state
 - **Routing**: React Router v6
@@ -84,22 +65,25 @@ The platform promotes **sustainable agriculture** by reducing fertilizer waste, 
 ### **Backend Stack**
 - **BaaS**: Supabase (PostgreSQL database, Edge Functions, Auth)
 - **Edge Functions** (Deno runtime):
-  - `generate-recommendation`: Main ML recommendation engine
+  - `getFertilizerRecommendation`: Active rule-based recommendation endpoint
   - `extract-soil-health-card`: OCR extraction from SHC images
-  - `validate-crop-image`: Google Vision API validation
+  - `validate-crop-image`: Kindwise Crop.health validation
   - `get-weather`: Weather data fetching
-  - `ml-prediction`: Machine learning predictions
 
 ### **External APIs**
-- **SoilGrids API**: Global soil property database
-- **Google Vision API**: Image validation and OCR
+- **SoilGrids API**: Global spatial estimates; beta REST API availability is not guaranteed
+- **Google Vision API**: Soil Health Card OCR
+- **Kindwise Crop.health**: Crop-image validation
 - **OpenWeatherMap API**: Weather data
 
 ### **Database Schema** (Supabase)
-- `crop_analysis`: Stores crop image analysis results
-- `soil_health_data`: Stores soil analysis data
-- `recommendations`: Stores generated recommendations
-- User authentication tables
+- `fertilizer_rules`: Crop baseline values used by the active calculation
+- `fertilizer_recommendations`: Generated rule-based recommendation records
+- `weather_data`: Cached weather responses
+- `soil_health`, `crop_analysis`, `image_analysis_cache`, `ml_predictions`,
+  `recommendation_logs`, and `profiles`: Other tables represented in the generated
+  client schema; not all are used in each recommendation
+- Supabase Auth manages user accounts separately from the public profile table
 
 ---
 
@@ -110,8 +94,8 @@ The platform promotes **sustainable agriculture** by reducing fertilizer waste, 
 User clicks "Get Soil Data" 
   → Browser requests location permission
   → GPS coordinates sent to SoilGrids API
-  → Real-time soil data retrieved
-  → Form auto-populated with soil parameters
+  → Available spatial estimates are returned, or regional placeholders are used
+  → Form shows source and defaulted-field warnings
 ```
 
 **Alternative**: User uploads Soil Health Card image
@@ -119,61 +103,45 @@ User clicks "Get Soil Data"
 User uploads SHC image
   → Image sent to Supabase Edge Function
   → Google Vision API performs OCR
-  → Data extracted (pH, N, P, K, etc.)
-  → Form auto-populated
+  → Available text fields are extracted
+  → Form is populated for review; missing fields and unit caveats are shown
 ```
 
 ### **Step 2: Crop Image Analysis (Optional)**
 ```
 User uploads crop image
-  → Image validated via Google Vision API
+  → Image validated by Kindwise Crop.health
   → Client-side pixel analysis performed
-  → Color patterns analyzed for deficiencies
-  → Results stored in database
-  → Preview shown with health status
+  → Color-pattern screening indicators are calculated
+  → Screening output is shown; it is not a diagnosis or fertilizer input
 ```
 
 ### **Step 3: Recommendation Generation**
 ```
 User submits form
-  → Weather data fetched for location
-  → All data sent to ML recommendation engine
-  → Edge function processes:
-     - Soil parameters
-     - Crop type requirements
-     - Weather conditions
-     - Crop image analysis (if provided)
-  → ML model generates recommendations
-  → Sustainability score calculated
-  → Results displayed with detailed breakdown
+  → Weather data requested for location when available
+  → Soil values and coordinates sent to the rule-based recommendation endpoint
+  → Edge function processes soil parameters, crop baseline, and optional weather
+  → Fixed multipliers calculate N/P/K quantities
+  → The response includes a rule-by-rule calculation trace
+  → Results show the calculation and its limitations; no yield or cost outcome is generated
 ```
 
 ---
 
-## 🧠 AI/ML Components
+## 🧠 Image Screening and Offline Model
 
-### **1. Crop Image Analysis Algorithm**
+### **1. Experimental Crop Image Screening**
 - **Color Analysis**: Pixel-level RGB analysis
-- **Deficiency Detection Logic**:
+- **Color-pattern heuristics**:
   - Nitrogen: Detects yellowish pixels (low green, high red)
   - Phosphorus: Detects dark/purple pixels (high blue)
   - Potassium: Detects pale pixels (high brightness, low saturation)
-- **Health Classification**: Based on deficiency count and severity
+- This screening is not a diagnosis and does not affect the fertilizer calculation.
 
-### **2. Recommendation Engine**
-- **Multi-factor decision system**:
-  - Compares current soil nutrients vs. crop requirements
-  - Adjusts for soil pH (affects nutrient availability)
-  - Considers weather (rainfall affects application timing)
-  - Incorporates crop image analysis results
-- **Fertilizer Selection**:
-  - Urea (46-0-0) for Nitrogen
-  - DAP (18-46-0) for Phosphorus
-  - MOP (Muriate of Potash) for Potassium
-- **Sustainability Calculation**:
-  - Minimizes over-application
-  - Optimizes nutrient ratios
-  - Considers environmental impact
+### **2. Offline Fertilizer-Name Classifier**
+
+The separate dataset classifier predicts a fertilizer-name label, not quantities. Its 14.56% holdout accuracy was below the 14.88% majority-class baseline, so it is not used by the active recommendation endpoint. The configured Supabase project lists an active `ml-prediction` function whose source is absent from this repository; whether it runs this classifier is unverified. Detailed results are in [docs/model_evaluation.md](docs/model_evaluation.md).
 
 ---
 
@@ -196,7 +164,7 @@ src/
 │   ├── cropAnalysisService.ts    # Image analysis
 │   ├── soilHealthService.ts       # Soil data fetching
 │   ├── weatherService.ts          # Weather API
-│   ├── recommendationEngine.ts    # ML recommendations
+│   ├── recommendationEngine.ts    # Recommendation response types
 │   ├── SoilGridsService.ts        # SoilGrids API
 │   └── imageUtils.ts              # Image processing
 ├── hooks/             # Custom React hooks
@@ -218,27 +186,16 @@ supabase/
 
 ## 🔐 Security & Privacy
 
-- **Environment Variables**: All API keys stored in `.env` (not committed)
-- **Client-side Validation**: Image validation before upload
-- **Server-side Processing**: Sensitive operations in Edge Functions
+- **Environment Variables**: Browser uses a public Supabase key; provider secrets belong in Edge Function secrets
+- **Image Processing**: Uploaded soil cards and crop images are sent to their configured OCR/validation providers
+- **Server-side Processing**: Provider calls are made from Edge Functions where configured
 - **Authentication**: Supabase Auth with protected routes
-- **Data Privacy**: Image processing done client-side where possible
 
 ---
 
 ## 📊 Key Metrics & Benefits
 
-### **For Farmers:**
-- **25% increase** in crop yield (average)
-- **15-30% reduction** in fertilizer costs
-- **85% average sustainability score** for users
-- Real-time, location-specific recommendations
-
-### **For Environment:**
-- Reduced fertilizer runoff
-- Optimized nutrient application
-- Lower carbon footprint
-- Improved soil health over time
+The project has no measured user, yield, cost-saving, or environmental-impact results. The classifier evaluation is the only reported model metric; it is not used by the app.
 
 ---
 
@@ -251,7 +208,7 @@ npm install
 # Set up environment variables
 # Create .env file with:
 VITE_SUPABASE_URL=your_supabase_url
-VITE_SUPABASE_ANON_KEY=your_supabase_key
+VITE_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
 
 # Run development server
 npm run dev
@@ -269,7 +226,7 @@ npm test
 
 - **Modern Design**: Clean, professional interface with gradient themes
 - **Responsive**: Works on desktop, tablet, and mobile
-- **Accessible**: Uses Radix UI for WCAG compliance
+- **Accessible UI primitives**: Uses Radix UI; formal WCAG conformance has not been audited
 - **User-Friendly**: 
   - Auto-populated forms from GPS/OCR
   - Real-time validation feedback
@@ -285,7 +242,7 @@ npm test
 2. **Performance**: 
    - Vite for fast builds
    - React Query for efficient data fetching
-   - Image compression before upload
+   - Images are sent only to image-screening/OCR services; not to the nutrient calculator
 3. **Scalability**: 
    - Supabase Edge Functions for serverless backend
    - Database migrations for schema management
@@ -298,12 +255,12 @@ npm test
 
 ### **Frontend:**
 - `src/pages/Recommendation.tsx` - Main recommendation form (900+ lines)
-- `src/services/cropAnalysisService.ts` - AI image analysis logic
+- `src/services/cropAnalysisService.ts` - Client-side color heuristics
 - `src/services/soilHealthService.ts` - Soil data fetching
 - `src/components/RecommendationResults.tsx` - Results display
 
 ### **Backend:**
-- `supabase/functions/generate-recommendation/index.ts` - ML recommendation engine
+- `supabase/functions/getFertilizerRecommendation/index.ts` - Active rule-based endpoint
 - `supabase/functions/extract-soil-health-card/index.ts` - OCR extraction
 - `supabase/functions/validate-crop-image/index.ts` - Image validation
 
@@ -313,8 +270,8 @@ npm test
 
 - **Frontend**: React, TypeScript, Tailwind CSS, React Router
 - **Backend**: Supabase, Deno Edge Functions
-- **APIs**: RESTful API integration, Google Vision API, OpenWeatherMap
-- **AI/ML**: Image processing, pattern recognition, recommendation algorithms
+- **APIs**: SoilGrids, Google Vision, Kindwise Crop.health, OpenWeatherMap
+- **Modeling**: Offline fertilizer-name classifier evaluated but not used by the active recommendation path; a remote `ml-prediction` function has no local source, so its behavior is unverified. Image screening uses heuristics, not a trained diagnostic model
 - **Database**: PostgreSQL (via Supabase)
 - **DevOps**: Vite, ESLint, Git
 
@@ -322,12 +279,12 @@ npm test
 
 ## 💡 Unique Selling Points
 
-1. **Multi-source Data Integration**: Combines GPS, OCR, and API data
-2. **Real-time Analysis**: Live weather and soil data
-3. **AI-Powered**: Computer vision for crop health assessment
-4. **User-Friendly**: Minimal manual input required
-5. **Sustainable Focus**: Environmental impact scoring
-6. **Production-Ready**: Full authentication, error handling, validation
+1. **Selected Data Integrations**: SoilGrids, Google Vision, Kindwise Crop.health, and OpenWeatherMap are optional and may be unavailable
+2. **Source review**: Shows OCR completeness and a pH comparison when both sources are available
+3. **Transparent prototype rules**: The recommendation trace exposes calculation factors
+4. **Input Transparency**: Missing values, source limitations, and the calculation trace are surfaced for review
+5. **Offline model honesty**: The evaluated classifier is documented but not shipped into recommendations
+6. **Validation caveat**: No agronomic or field-performance validation is claimed
 
 ---
 
@@ -343,13 +300,13 @@ npm test
 
 1. **Full-stack application** with modern tech stack
 2. **Real-world problem** solving for agriculture
-3. **Multiple API integrations** (SoilGrids, Google Vision, OpenWeatherMap)
-4. **AI/ML implementation** for image analysis
-5. **Production-ready** with authentication, error handling, validation
+3. **Multiple API integrations** (SoilGrids, Google Vision, Kindwise Crop.health, OpenWeatherMap)
+4. **Experimental image screening** using client-side color heuristics
+5. **Prototype status** with authentication, input validation, and error handling
 6. **Well-structured codebase** with TypeScript, proper separation of concerns
-7. **User experience** focused with auto-population, real-time feedback
-8. **Scalable architecture** using serverless functions
-9. **Comprehensive features** from data collection to recommendations
+7. **User experience** focused with editable inputs, source warnings, and error feedback
+8. **Serverless backend** using Supabase Edge Functions; production scale has not been assessed
+9. **Prototype flow** from data collection to transparent rule-based calculations
 10. **Documentation** and code comments throughout
 
 ---

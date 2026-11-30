@@ -32,19 +32,48 @@ export interface ApplicationSchedule {
   method: string;
 }
 
+export interface CalculationTrace {
+  cropType: string;
+  baseRequirements: {
+    nitrogen: number;
+    phosphorus: number;
+    potassium: number;
+    source: "crop-rule" | "default";
+  };
+  soilInputs: SoilData;
+  multipliers: {
+    pH: number;
+    soilType: {
+      nitrogen: number;
+      phosphorus: number;
+      potassium: number;
+    };
+    existingSoilNutrients: {
+      nitrogen: number;
+      phosphorus: number;
+      potassium: number;
+    };
+    rainfall: number;
+    temperature: number;
+  };
+  finalRecommendation: {
+    nitrogen: number;
+    phosphorus: number;
+    potassium: number;
+  };
+}
+
 export interface RecommendationResult {
   fertilizer: {
     nitrogen: number;
     phosphorus: number;
     potassium: number;
   };
+  calculationTrace: CalculationTrace;
   fertilizers: FertilizerRecommendation[];
   sustainabilityScore: number;
   recommendations: string[];
   warnings?: string[];
-  costEstimate?: number;
-  estimatedCost?: number;
-  expectedYieldIncrease?: number;
   products: ProductRecommendation[];
   applicationSchedule: ApplicationSchedule[];
   weatherConsiderations: string[];
@@ -53,8 +82,8 @@ export interface RecommendationResult {
 export const generateRecommendation = async (
   soilData: SoilData,
   cropType: string,
-  weatherData?: any,
-  cropAnalysis?: any
+  weatherData?: unknown,
+  cropAnalysis?: unknown
 ): Promise<RecommendationResult> => {
   // This function is now handled by the edge function
   // This is kept for type compatibility

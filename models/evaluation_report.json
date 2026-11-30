@@ -17,6 +17,15 @@
       "Crop Type": 0,
       "Fertilizer Name": 0
     },
+    "leakage_checks": {
+      "target_excluded_from_features": true,
+      "preprocessing_inside_cv_pipeline": true,
+      "holdout_used_for_model_selection": false,
+      "duplicate_feature_groups": 0,
+      "duplicate_feature_rows": 0,
+      "duplicate_feature_groups_with_conflicting_labels": 0,
+      "test_rows_with_feature_vector_also_in_training": 0
+    },
     "class_counts": {
       "10-26-26": 1128,
       "14-35-14": 1188,

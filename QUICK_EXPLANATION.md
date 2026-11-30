@@ -1,46 +1,17 @@
-# 🌾 Project Quick Explanation (2-Minute Version)
+# Nutri-Grow Guide (project summary)
 
-## What It Does
-An **AI-powered fertilizer recommendation system** that helps farmers optimize fertilizer usage using:
-- **GPS location** → Auto-fetches soil data
-- **Crop image upload** → AI detects nutrient deficiencies
-- **Weather data** → Optimizes application timing
-- **ML engine** → Generates personalized recommendations
+## What the app currently does
 
-## Key Features
-1. **Smart Soil Analysis**: GPS-based or OCR from Soil Health Cards
-2. **AI Crop Analysis**: Image processing detects N, P, K deficiencies
-3. **Weather Integration**: Real-time weather for optimal timing
-4. **ML Recommendations**: Personalized fertilizer suggestions with sustainability scores
+- Accepts crop and soil inputs, retrieves weather context, and calls the `getFertilizerRecommendation` Supabase Edge Function.
+- Calculates N/P/K quantities with database crop baselines or fixed defaults and explicit soil/weather multipliers. The results page shows the exact inputs, factors, and outputs.
+- Can retrieve SoilGrids data by location and extract text from uploaded Soil Health Cards with Google Vision. SHC values are marked for review; missing OCR fields are shown as placeholders.
+- Can screen crop images with simple client-side color heuristics. This is not a diagnosis and does not change fertilizer quantities.
 
-## Tech Stack
-- **Frontend**: React + TypeScript + Vite + Tailwind CSS
-- **Backend**: Supabase (PostgreSQL + Edge Functions)
-- **APIs Integrated**:
-  1. **Browser Geolocation API** - GPS coordinates
-  2. **SoilGrids API** - Real-time global soil data
-  3. **Google Vision API** - OCR for Soil Health Cards
-  4. **Kindwise Crop.health API** - Crop image validation
-  5. **OpenWeatherMap API** - Weather data & forecasts
-  6. **Supabase** - Database, Auth, Edge Functions
-- **AI/ML**: Image analysis, recommendation algorithms
+## Model evaluation
 
-## Impact
-- 25% yield increase
-- 15-30% cost reduction
-- 85% sustainability score
-- Reduced environmental impact
+The separate offline classifier predicts fertilizer-name labels, not quantities. On 8,000 rows and eight input features, the selected model reached 14.56% holdout accuracy versus a 14.88% majority-class baseline. It is not used by the active recommendation endpoint. The configured Supabase project lists an active `ml-prediction` function whose source is absent from this repository, so whether it runs this classifier is unverified. See [model evaluation](docs/model_evaluation.md) and the [machine-readable report](models/evaluation_report.json).
 
-## Architecture
-```
-User Input → GPS/Image → APIs → ML Engine → Recommendations
-```
+## Limitations
 
-## Why It's Impressive
-- ✅ Full-stack application
-- ✅ Multiple API integrations
-- ✅ AI/ML implementation
-- ✅ Production-ready (auth, validation, error handling)
-- ✅ Real-world problem solving
-- ✅ Modern tech stack
+The recommendation multipliers and sustainability index are prototypes, not field-validated agronomic methods. No yield improvement, cost saving, or response-time result has been measured. Verify soil values and units with a qualified source before using them in practice.
 

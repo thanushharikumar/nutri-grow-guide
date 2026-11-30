@@ -23,7 +23,7 @@ interface ExtractedSoilData {
   soilType: string | null;
   cardNumber: string | null;
   location: string | null;
-  confidence: number;
+  completeness: number;
 }
 
 serve(async (req) => {
@@ -137,9 +137,13 @@ serve(async (req) => {
     );
   } catch (error) {
     console.error("Error in extract-soil-health-card function:", error);
+    const errorMessage =
+      error instanceof Error
+        ? error.message
+        : "Error extracting data from Soil Health Card";
     return new Response(
       JSON.stringify({
-        error: error.message || "Error extracting data from Soil Health Card",
+        error: errorMessage,
       }),
       {
         status: 500,
@@ -159,7 +163,7 @@ function extractSoilDataFromText(text: string): ExtractedSoilData {
     soilType: null,
     cardNumber: null,
     location: null,
-    confidence: 0
+    completeness: 0
   };
 
   let matchCount = 0;
@@ -263,7 +267,6 @@ function extractSoilDataFromText(text: string): ExtractedSoilData {
       else if (type.includes('loam')) result.soilType = 'loamy';
       else if (type.includes('clay')) result.soilType = 'clayey';
       else if (type.includes('silt')) result.soilType = 'silty';
-      matchCount++;
       break;
     }
   }
@@ -298,8 +301,7 @@ function extractSoilDataFromText(text: string): ExtractedSoilData {
     }
   }
 
-  // Calculate confidence based on how many fields we extracted
-  result.confidence = matchCount / 5; // 5 main fields: N, P, K, pH, OC
+  result.completeness = matchCount / 5;
 
   return result;
 }

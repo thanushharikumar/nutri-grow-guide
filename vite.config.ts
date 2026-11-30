@@ -26,8 +26,10 @@ export default defineConfig(async () => {
     },
     test: {
       environment: "jsdom",
-      setupFiles: ["./src/test/setup.ts"],
-      include: ["src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}"],
+      include: [
+        "src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}",
+        "supabase/functions/**/*.test.ts",
+      ],
       globals: true,
       testTimeout: 10000,
     },

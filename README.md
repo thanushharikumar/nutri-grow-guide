@@ -1,30 +1,34 @@
-# 🌾 Sustainable Fertilizer Usage Optimizer
+# Nutri-Grow Guide
 
-AI-powered platform for soil health analysis and crop nutrient deficiency detection.
+Prototype for exploring soil inputs, weather context, image screening, and transparent rule-based fertilizer calculations.
+
+**Repository:** [thanushharikumar/nutri-grow-guide](https://github.com/thanushharikumar/nutri-grow-guide)
 
 ## 🚀 Features
 
-- **Soil Health Analysis**: Real-time soil data from Soil Health Card (SHC) database
-- **GPS Location Detection**: Automatic location-based soil data retrieval
-- **AI Crop Analysis**: Advanced image processing for nutrient deficiency detection
-  - Nitrogen deficiency detection
-  - Phosphorus deficiency detection
-  - Potassium deficiency detection
-- **Smart Recommendations**: Fertilizer application suggestions based on AI analysis
+- **Soil Health Analysis**: SoilGrids spatial estimates and Soil Health Card OCR; values may be unavailable or incomplete
+- **Optional Location Lookup**: Requests location-based SoilGrids estimates; values are not lab measurements
+- **Experimental Image Screening**: Client-side color heuristics; not a crop diagnosis
+- **Rule-based Recommendations**: Explicit N/P/K multipliers; not a field-validated advisory
+
+## Model evaluation
+
+The offline fertilizer-name classifier scored **14.56%** holdout accuracy versus a **14.88%** majority-class baseline on 8,000 rows and eight input features. It predicts labels, not application quantities, and is not used by the active recommendation endpoint. The configured Supabase project lists an active `ml-prediction` function whose source is absent from this repository, so whether it runs this classifier is unverified. See the [full evaluation and leakage checks](docs/model_evaluation.md).
 
 ## 🛠️ Tech Stack
 
 - **Frontend**: React + TypeScript + Vite
 - **UI**: Tailwind CSS + shadcn/ui
 - **Backend**: Supabase
-- **Image Processing**: Vision API for pixel-level analysis
-- **Geolocation**: Open Weather Map API
+- **Image Screening**: Kindwise Crop.health validation plus client-side color heuristics
+- **Soil Health Card OCR**: Google Vision text extraction
+- **Weather**: OpenWeatherMap via a Supabase Edge Function
 
 ## 📦 Installation
 ```bash
 # Clone repository
-git clone <YOUR_GIT_URL>
-cd <YOUR_PROJECT_NAME>
+git clone https://github.com/thanushharikumar/nutri-grow-guide.git
+cd nutri-grow-guide
 
 # Install dependencies
 npm install
@@ -39,42 +43,42 @@ npm run dev
 Create a `.env` file in the root directory:
 ```env
 VITE_SUPABASE_URL=your_supabase_url
-VITE_SUPABASE_ANON_KEY=your_supabase_key
+VITE_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
 ```
 
 ## 📱 Core Services
 
 ### Soil Health Service
-Fetches soil data based on GPS coordinates from SHC database.
+Fetches SoilGrids data for browser geolocation, or extracts available fields from an uploaded Soil Health Card.
 
 **Returns:**
 - Soil Type
 - pH Level
-- Nitrogen (ppm)
-- Phosphorus (ppm)
-- Potassium (ppm)
+- Available nitrogen, phosphorus, and potassium as editable placeholders unless supplied in compatible units by a soil test; SoilGrids total nitrogen is not used as available nitrogen
 - Organic Carbon (%)
-- SHC Card Number
+- Data-source and placeholder metadata
 
-### Crop Analysis Service
-AI-powered image analysis detecting:
-- Color patterns indicating nutrient deficiencies
-- Crop health status (excellent/good/fair/poor)
-- Confidence scores and recommendations
+### Crop Image Screening
+Kindwise Crop.health validates uploaded plant images; simple client-side color heuristics then flag possible visual patterns. This is not a diagnosis and does not produce a calibrated deficiency confidence score.
 
 ## 🎨 Project Structure
 ```
 src/
-├── components/           # React components
-├── services/            # API services
-│   ├── SoilHealthService.js
-│   ├── CropAnalysisService.js
-│   ├── WeatherService.js
-│   ├── FertilizerService.js
-│   └── index.js
-├── integrations/        # Supabase integration
-├── App.tsx             # Main app component
-└── main.tsx            # Application entry point
+├── components/                         # React UI and calculation results
+├── pages/                              # Home, About, Auth, Recommendation
+├── services/                           # Soil, weather, image, recommendation calls
+│   ├── SoilGridsService.ts
+│   ├── soilHealthService.ts
+│   ├── imageUtils.ts
+│   └── recommendationEngine.ts         # Result types; calculation runs in Edge Function
+├── integrations/supabase/              # Supabase client and generated types
+└── main.tsx                            # Application entry point
+
+supabase/functions/
+├── getFertilizerRecommendation/         # Active rule-based calculation
+├── extract-soil-health-card/            # Soil Health Card OCR
+├── validate-crop-image/                 # Crop-image validation
+└── get-weather/                         # Weather retrieval and cache
 ```
 
 ## 📖 API Documentation
@@ -91,11 +95,12 @@ Response:
   phosphorus: number,
   potassium: number,
   organicCarbon: number,
-  cardNumber: string
+  dataSource: string,
+  defaultedFields: string[]
 }
 ```
 
-### Crop Analysis API
+### Crop Image Screening
 ```typescript
 analyzeCropImage(imageFile: File): Promise<CropAnalysisResult>
 
@@ -105,11 +110,9 @@ Response:
   deficiencies: Array<{
     nutrient: string,
     severity: 'low' | 'moderate' | 'high',
-    confidence: number,
     symptoms: string[]
   }>,
-  recommendations: string[],
-  confidence: number
+  recommendations: string[]
 }
 ```
 
@@ -142,8 +145,8 @@ npm run build
 2. **Analyze Crop Image**
    - Click "Upload Crop Image"
    - Select a clear image of your crop
-   - Wait for AI analysis
-   - View detected deficiencies and recommendations
+   - Review the experimental color-pattern screening
+   - Confirm possible concerns with field inspection or lab testing
 
 ## 🔒 Security
 
