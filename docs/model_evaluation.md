@@ -15,7 +15,7 @@ The offline classifier is not connected to the recommendation API. It predicts o
 | Majority-class holdout accuracy | 14.88% |
 | Selected model 5-fold training CV accuracy | 14.73% ± 1.50 percentage points |
 
-The model is 0.32 percentage points below the majority-class baseline on the stratified holdout. It is not suitable for fertilizer advice and is not used by the active recommendation endpoint. The configured Supabase project lists an active `ml-prediction` function, but this repository contains no source for it; whether that remote function runs this classifier is unverified.
+The model is 0.32 percentage points below the majority-class baseline on the stratified holdout. It is not suitable for fertilizer advice and is not used by the active recommendation endpoint. The repository's separate [`ml-prediction` function](../supabase/functions/ml-prediction/index.ts) uses hand-written threshold rules and fixed confidence values, not this evaluated classifier. The deployed function's source has not been compared with the repository.
 
 ## Evaluation procedure
 

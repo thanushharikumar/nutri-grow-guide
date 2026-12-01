@@ -141,7 +141,7 @@ User submits form
 
 ### **2. Offline Fertilizer-Name Classifier**
 
-The separate dataset classifier predicts a fertilizer-name label, not quantities. Its 14.56% holdout accuracy was below the 14.88% majority-class baseline, so it is not used by the active recommendation endpoint. The configured Supabase project lists an active `ml-prediction` function whose source is absent from this repository; whether it runs this classifier is unverified. Detailed results are in [docs/model_evaluation.md](docs/model_evaluation.md).
+The separate dataset classifier predicts a fertilizer-name label, not quantities. Its 14.56% holdout accuracy was below the 14.88% majority-class baseline, so it is not used by the active recommendation endpoint. The repository also contains a separate [`ml-prediction` Edge Function](supabase/functions/ml-prediction/index.ts) with hand-written threshold rules and fixed confidence values; it does not load the evaluated classifier. The deployed function's source has not been compared with the repository. Detailed results are in [docs/model_evaluation.md](docs/model_evaluation.md).
 
 ---
 
@@ -271,7 +271,7 @@ npm test
 - **Frontend**: React, TypeScript, Tailwind CSS, React Router
 - **Backend**: Supabase, Deno Edge Functions
 - **APIs**: SoilGrids, Google Vision, Kindwise Crop.health, OpenWeatherMap
-- **Modeling**: Offline fertilizer-name classifier evaluated but not used by the active recommendation path; a remote `ml-prediction` function has no local source, so its behavior is unverified. Image screening uses heuristics, not a trained diagnostic model
+- **Modeling**: Offline fertilizer-name classifier evaluated but not used by the active recommendation path; the separate `ml-prediction` function uses hand-written thresholds. Image screening uses heuristics, not a trained diagnostic model
 - **Database**: PostgreSQL (via Supabase)
 - **DevOps**: Vite, ESLint, Git
 

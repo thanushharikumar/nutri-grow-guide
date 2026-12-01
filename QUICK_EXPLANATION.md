@@ -9,7 +9,7 @@
 
 ## Model evaluation
 
-The separate offline classifier predicts fertilizer-name labels, not quantities. On 8,000 rows and eight input features, the selected model reached 14.56% holdout accuracy versus a 14.88% majority-class baseline. It is not used by the active recommendation endpoint. The configured Supabase project lists an active `ml-prediction` function whose source is absent from this repository, so whether it runs this classifier is unverified. See [model evaluation](docs/model_evaluation.md) and the [machine-readable report](models/evaluation_report.json).
+The separate offline classifier predicts fertilizer-name labels, not quantities. On 8,000 rows and eight input features, the selected model reached 14.56% holdout accuracy versus a 14.88% majority-class baseline. It is not used by the active recommendation endpoint. The repository's separate [`ml-prediction` function](supabase/functions/ml-prediction/index.ts) uses hand-written threshold rules and fixed confidence values rather than that trained classifier; the deployed function's source has not been compared with the repository. See [model evaluation](docs/model_evaluation.md) and the [machine-readable report](models/evaluation_report.json).
 
 ## Limitations
 

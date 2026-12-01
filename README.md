@@ -13,7 +13,7 @@ Prototype for exploring soil inputs, weather context, image screening, and trans
 
 ## Model evaluation
 
-The offline fertilizer-name classifier scored **14.56%** holdout accuracy versus a **14.88%** majority-class baseline on 8,000 rows and eight input features. It predicts labels, not application quantities, and is not used by the active recommendation endpoint. The configured Supabase project lists an active `ml-prediction` function whose source is absent from this repository, so whether it runs this classifier is unverified. See the [full evaluation and leakage checks](docs/model_evaluation.md).
+The offline fertilizer-name classifier scored **14.56%** holdout accuracy versus a **14.88%** majority-class baseline on 8,000 rows and eight input features. It predicts labels, not application quantities, and is not used by the active recommendation endpoint. This repository's separate [`ml-prediction` function](supabase/functions/ml-prediction/index.ts) uses hand-written threshold rules and fixed confidence values; it does not load that evaluated classifier. The deployed function's source has not been compared with this repository. See the [full evaluation and leakage checks](docs/model_evaluation.md).
 
 ## 🛠️ Tech Stack
 
