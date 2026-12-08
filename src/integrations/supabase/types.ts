@@ -17,21 +17,22 @@ export type Database = {
       crop_analysis: {
         Row: {
           analysis_date: string
-          confidence: number | null
+          confidence: number
           created_at: string
           crop_health: string
-          deficiencies: Json
+          deficiencies: NonNullable<Json>
           id: string
           image_url: string | null
           recommendations: string[]
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           analysis_date?: string
-          confidence?: number | null
+          confidence: number
           created_at?: string
           crop_health: string
-          deficiencies?: Json
+          deficiencies?: NonNullable<Json>
           id?: string
           image_url?: string | null
           recommendations?: string[]
@@ -39,10 +40,10 @@ export type Database = {
         }
         Update: {
           analysis_date?: string
-          confidence?: number | null
+          confidence?: number
           created_at?: string
           crop_health?: string
-          deficiencies?: Json
+          deficiencies?: NonNullable<Json>
           id?: string
           image_url?: string | null
           recommendations?: string[]
@@ -52,58 +53,59 @@ export type Database = {
       }
       fertilizer_recommendations: {
         Row: {
-          application_schedule: Json
-          cost_estimate: number | null
+          application_schedule: NonNullable<Json>
+          cost_estimate: number
           created_at: string
           crop_analysis_id: string | null
           crop_type: string
-          expected_yield_increase: number | null
+          expected_yield_increase: number
           id: string
           nitrogen_recommendation: number
           phosphorus_recommendation: number
           potassium_recommendation: number
-          products: Json
-          soil_data: Json
+          products: NonNullable<Json>
+          soil_data: NonNullable<Json>
           sustainability_score: number
           user_id: string | null
           weather_considerations: string[]
-          weather_data: Json
+          weather_data: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
-          application_schedule?: Json
-          cost_estimate?: number | null
+          application_schedule?: NonNullable<Json>
+          cost_estimate: number
           created_at?: string
           crop_analysis_id?: string | null
           crop_type: string
-          expected_yield_increase?: number | null
+          expected_yield_increase: number
           id?: string
           nitrogen_recommendation: number
           phosphorus_recommendation: number
           potassium_recommendation: number
-          products?: Json
-          soil_data: Json
+          products?: NonNullable<Json>
+          soil_data: NonNullable<Json>
           sustainability_score: number
           user_id?: string | null
           weather_considerations?: string[]
-          weather_data: Json
+          weather_data: NonNullable<Json>
         }
         Update: {
-          application_schedule?: Json
-          cost_estimate?: number | null
+          application_schedule?: NonNullable<Json>
+          cost_estimate?: number
           created_at?: string
           crop_analysis_id?: string | null
           crop_type?: string
-          expected_yield_increase?: number | null
+          expected_yield_increase?: number
           id?: string
           nitrogen_recommendation?: number
           phosphorus_recommendation?: number
           potassium_recommendation?: number
-          products?: Json
-          soil_data?: Json
+          products?: NonNullable<Json>
+          soil_data?: NonNullable<Json>
           sustainability_score?: number
           user_id?: string | null
           weather_considerations?: string[]
-          weather_data?: Json
+          weather_data?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -124,6 +126,7 @@ export type Database = {
           p_min: number | null
           recommendation: string | null
         }
+        ComputedFields: never
         Insert: {
           crop: string
           id?: never
@@ -149,6 +152,7 @@ export type Database = {
           image_hash: string
           vision_result: Json | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -168,27 +172,28 @@ export type Database = {
           confidence: number | null
           created_at: string
           id: string
-          input_data: Json
+          input_data: NonNullable<Json>
           model_version: string
-          prediction_result: Json
+          prediction_result: NonNullable<Json>
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           confidence?: number | null
           created_at?: string
           id?: string
-          input_data: Json
+          input_data: NonNullable<Json>
           model_version?: string
-          prediction_result: Json
+          prediction_result: NonNullable<Json>
           user_id?: string | null
         }
         Update: {
           confidence?: number | null
           created_at?: string
           id?: string
-          input_data?: Json
+          input_data?: NonNullable<Json>
           model_version?: string
-          prediction_result?: Json
+          prediction_result?: NonNullable<Json>
           user_id?: string | null
         }
         Relationships: []
@@ -201,6 +206,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -230,6 +236,7 @@ export type Database = {
           ts: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           crop?: string | null
           id?: never
@@ -273,6 +280,7 @@ export type Database = {
           soil_type: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           electrical_conductivity?: number | null
@@ -321,6 +329,7 @@ export type Database = {
           temperature: number
           wind_speed: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description: string
@@ -373,12 +382,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -402,11 +411,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -427,11 +436,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -452,11 +461,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -469,11 +478,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
